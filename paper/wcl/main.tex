@@ -1,0 +1,276 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{xcolor}
+
+\graphicspath{{figures/}}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+\newtheorem{assumption}{Assumption}
+
+\newcommand{\Hk}{\mathbf{H}_k}
+\newcommand{\Gk}{\bar{\mathbf{G}}_k}
+\newcommand{\Frf}{\mathbf{F}}
+\newcommand{\Nk}{\mathbf{N}_k}
+\newcommand{\Bk}{\mathbf{B}_k}
+\newcommand{\Rk}{\mathbf{R}_k}
+\newcommand{\Ebar}{\mathbb{E}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\tr}{tr}
+
+\title{Receiver-Aware Switching Between SVD and GMD Precoding for Finite-Alphabet Multiuser Hybrid Beamforming}
+
+\author{Anonymous~Author(s)%
+\thanks{Manuscript prepared for IEEE Wireless Communications Letters.}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Hybrid multiuser precoders for bit-interleaved coded modulation (BICM) are usually built from one of two families: energy-concentrating singular value decomposition (SVD), or equal-gain geometric mean decomposition (GMD) / uniform channel decomposition (UCD) with Tomlinson--Harashima precoding (THP). We prove that, on the block-diagonalization (BD) reduced channel, these families are the exact optima of two different asymptotic criteria of the finite-alphabet bit-metric rate, and we characterize the SNR at which one overtakes the other. The low-SNR penalty of equal-gain precoding is shown to equal $a_1\rho\sum_k d\,(\mathrm{AM}_k-\mathrm{GM}_k)(\sigma^2)$, an arithmetic--geometric mean (AM--GM) spectral gap, whereas the high-SNR saturation deficit of SVD decays with exponent $(\delta^2/4)\sigma_{k,d}^2$ instead of $(\delta^2/4)\mathrm{GM}_k$. We further prove that GMD is the optimum of the equal-energy-per-stream family, which justifies UCD-type designs, and we bound the rate regret of a mis-set switching threshold quadratically in the threshold error. On 1000 CDL-A channels with a shared 128-antenna, 32-RF-chain front end, eight users of four streams and 64-QAM, switching yields $+7.3$~bit/s/Hz ($4\%$ of the 192~bit/s/Hz ceiling) at 25~dB and up to $3.0$~dB of SNR saving. The crossing occurs for every tested channel with a $1.3$~dB standard deviation, and a two-feature predictor tracks its $2.5$~dB shift under imperfect channel state information (CSI). An analytic receiver-aware reference reproduces the simulated linear-branch curves within $0.02$~bit and the measured low-SNR gap within $0.2\%$ of the AM--GM law at $-40$~dB.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Hybrid precoding, multiuser MIMO, bit-interleaved coded modulation, geometric mean decomposition, Tomlinson--Harashima precoding, achievable rate.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Hybrid precoding for multiuser (MU) massive MIMO splits the transmitter into a shared radio-frequency (RF) network and a low-dimensional digital stage \cite{Alkhateeb2015MUHybrid,Liang2014MassiveMU,Yu2016AltMinMUOFDM}. Almost all designs---including learning-based ones \cite{Elbir2020DLHybrid,Wang2024GNNHybrid}---optimize a \emph{Gaussian} sum-rate or mean-square-error objective and then keep the resulting structure at every operating point. For bit-interleaved coded modulation (BICM) \cite{Caire1998BICM,Martinez2009BICM}, however, the achievable rate is a bit-metric generalized mutual information (GMI) that saturates at $m$ bits per stream, and the structure that maximizes it is known to change with the signal-to-noise ratio (SNR) \cite{Xiao2011FiniteAlphabet,Yang2025MARTBICM}. Two families dominate practice after BD: SVD-type parallel transmission, and equal-gain GMD/UCD with THP \cite{Jiang2005GMD,Jiang2005UCD,Yuan2021BDUCDHybrid}. Which one to use is normally decided once, offline, by design taste.
+
+This letter makes that decision quantitative and predictable. Our contributions are:
+\begin{enumerate}
+\item \textbf{Two-sided asymptotic optimality (Prop.~\ref{prop:low}, \ref{prop:equal}, \ref{prop:high}).} On the BD reduced channel, equal-power SVD maximizes the first-order term of the BICM bit-metric rate, and its advantage over equal-gain precoding is \emph{exactly} $a_1\rho\sum_k d(\mathrm{AM}_k-\mathrm{GM}_k)$, an AM--GM spectral gap. Conversely, GMD maximizes the worst-stream gain and minimizes the dominant high-SNR saturation deficit. We also prove that GMD is the optimum of the \emph{equal-energy-per-stream} family, which is the precise sense in which UCD-type designs are optimal, and that MMSE-UCD converges to it as $\rho\to\infty$.
+\item \textbf{A crossing theorem and a quadratic regret bound (Cor.~\ref{cor:cross}, Prop.~\ref{prop:regret}).} Every non-flat reduced-channel spectrum induces an SNR at which the two orderings reverse, and a threshold error costs at most $(L/2)(\hat\tau-\tau_c)^2$, i.e.\ threshold errors are second-order benign.
+\item \textbf{Measurement on a reproducible CDL-A pool.} With $1000$ independent Sionna-generated channels, paired symbol/noise draws, disjoint train/validation/test splits and bootstrap confidence intervals, switching attains the per-channel oracle under perfect CSI, and a two-feature predictor recovers it under estimated CSI.
+\item \textbf{An analytic receiver-aware reference} that reproduces the simulated rates and the measured crossing, including the THP modulo-folding penalty that the idealized analysis neglects.
+\end{enumerate}
+
+\section{System Model and Receiver-Aware Chains}
+
+\subsection{Hybrid front end and reduced channels}
+A base station with $N_t$ antennas and $N_{\mathrm{RF}}$ shared RF chains serves $K$ users with $N_r$ antennas each over $\Hk\in\mathbb{C}^{N_r\times N_t}$. The transmit signal is $\mathbf{x}=\Frf\sum_{k}\Bk\mathbf{s}_k$ with a phase-constrained shared RF matrix $\Frf\in\mathbb{C}^{N_t\times N_{\mathrm{RF}}}$ and per-user digital blocks $\Bk\in\mathbb{C}^{N_{\mathrm{RF}}\times d}$, under a total power budget split equally over users. User $k$ observes
+\begin{equation}
+\mathbf{y}_k=\sqrt{\rho}\,\Hk\Frf\Big(\sum_{j=1}^{K}\Bk\mathbf{s}_j\Big)+\mathbf{n}_k,\qquad \mathbf{n}_k\sim\mathcal{CN}(\mathbf{0},\mathbf{I}),
+\label{eq:model}
+\end{equation}
+where $\rho$ is the per-stream SNR and $\Ebar\|\mathbf{s}_k\|^2=d$; the plotted SNR is the total transmit SNR $Kd\rho$. With $\mathbf{G}_k=\Hk\Frf$, let $\Nk$ span the null space of $\{\mathbf{G}_j\}_{j\neq k}$ (BD \cite{Spencer2004ZF}) and let $\mathbf{C}_k=\Nk^{\mathsf H}\Frf^{\mathsf H}\Frf\Nk$. The \emph{reduced channel} of user $k$ is
+\begin{equation}
+\Gk=\mathbf{G}_k\Nk\mathbf{C}_k^{-1/2}=\mathbf{U}_k\bm{\Sigma}_k\mathbf{V}_k^{\mathsf H},
+\label{eq:reduced}
+\end{equation}
+with $\bm{\Sigma}_k=\diag(\sigma_{k,1},\ldots,\sigma_{k,d})$,
+$\sigma_{k,1}\ge\cdots\ge\sigma_{k,d}>0$. All digital designs below act on \eqref{eq:reduced} and share the same $\Frf$, which is obtained by phase extraction from the design channel and is \emph{not} optimized here.
+
+\subsection{Structured branches}
+Write $\Bk=\Nk\tilde{\Bk}$ and let the receiver apply $\mathbf{Q}_k^{\mathsf H}$ followed, for the triangular branches, by a centered modulo of period $p$ (the THP region of the constellation). The four branches compared in this letter are:
+\begin{itemize}
+\item \textbf{SVD:} $\tilde\Bk=\mathbf{V}_k$, $\mathbf{Q}_k=\mathbf{U}_k$; equal power per stream, no THP.
+\item \textbf{SVD-WF:} $\tilde\Bk=\mathbf{V}_k\diag(\sqrt{p_{k,i}})$ with Gaussian water-filling $\{p_{k,i}\}$ on $\{\sigma_{k,i}^2\}$ under $\sum_i p_{k,i}=d$.
+\item \textbf{GMD-THP:} $\Gk=\mathbf{Q}_k\Rk\mathbf{P}_k^{\mathsf H}$ with $|[\Rk]_{ii}|=\mathrm{GM}_k^{1/2}$ for all $i$, where $\mathrm{GM}_k=(\prod_{i\le d}\sigma_{k,i}^2)^{1/d}$; THP over the strictly upper part of $\Rk$, $\tilde\Bk=\mathbf{P}_k$, $\mathbf{Q}_k$ as above.
+\item \textbf{MMSE-UCD-THP:} the same structure with regularization $\alpha=1/\rho$, which equalizes the MMSE diagonal instead of $\Rk$ \cite{Jiang2005UCD}.
+\end{itemize}
+A regularized zero-forcing (RZF) chain without BD is included as a linear reference. All branches are normalized to the same measured waveform power per user, so comparisons are at equal transmit power.
+
+\subsection{Finite-alphabet rate model}
+Each user encodes one binary codeword, interleaves it over its $d$ streams and maps it to 64-QAM ($m=6$, unit average power, minimum squared distance $\delta^2$, Gray labeling); the receiver uses a bit-metric decoder. Let $\lambda_{k,i}=|[\Rk]_{ii}|^2$ be the per-stream gain of a branch and $u=\rho\lambda$ its per-stream SNR. For the scalar sub-channel $y=\sqrt{u}\,x+n$, $n\sim\mathcal{CN}(0,1)$, the BMD-GMI is
+\begin{equation}
+I(u)=m-\Ebar_{x,n}\Big[\log_2\!\!\!\sum_{\tilde x\in\mathcal{X}}\!\!\!e^{-|y-\sqrt{u}\tilde x|^2}\Big],
+\label{eq:gmi}
+\end{equation}
+and the per-user rate is $R_k=\sum_{i}I(\rho\lambda_{k,i})$. We use:
+\begin{assumption}\label{as:A}
+\emph{(A1)} THP removes the strictly upper-triangular terms and the receiver modulo is lossless; \emph{(A2)} residual inter-user leakage after BD is white and absorbed in the unit noise variance; \emph{(A3)} each stream is demapped as a scalar sub-channel with gain $\sqrt{\lambda_{k,i}}$.
+\end{assumption}
+Under (A1)--(A3) the rate is exactly $\sum_{k,i}I(\rho\lambda_{k,i})$. Section~\ref{sec:num} measures the error of (A1) and shows how to correct it analytically.
+
+\section{Asymptotic Optimality and the Crossing}
+\label{sec:theory}
+
+\begin{lemma}[scalar reference asymptotics]\label{lem:scalar}
+For the constellation $\mathcal{X}$ of \eqref{eq:gmi},
+\begin{align}
+I(u)&=a_1u-a_2u^2+O(u^3),\quad a_1=\log_2(e)\,\kappa_{\mathcal X},\label{eq:lowu}\\
+m-I(u)&=\Theta\!\left(e^{-u\delta^2/4}\right),\qquad u\to\infty,\label{eq:highu}
+\end{align}
+with $a_2>0$, where $\kappa_{\mathcal X}=\frac14\sum_{b=1}^{m}\big|\Ebar[x\,|\,b\!=\!1]-\Ebar[x\,|\,b\!=\!0]\big|^2\le\Ebar|x|^2=1$. For Gray 64-QAM, $\kappa_{\mathcal X}=0.7619$, hence $a_1=1.0992$ bits per unit $u$.
+\end{lemma}
+\begin{proof}
+At low SNR the bit-independence penalty of BMD vanishes, so $I(u)=I_{\mathrm{MI}}(u)+O(u^2)$ with $I_{\mathrm{MI}}(u)=\log_2(e)\,u+O(u^2)$; the coefficient $\kappa_{\mathcal X}$ follows from expanding the per-bit information $\frac12|\Delta\mu_b|^2u$ with $\Delta\mu_b=\Ebar[x|b\!=\!1]-\Ebar[x|b\!=\!0]$, and $a_2>0$ because $I\le I_{\mathrm{MI}}$ with equality of the linear terms. For \eqref{eq:highu}, the upper bound is the nearest-neighbour exponent of the pairwise error probability $Q(\sqrt{u\delta^2/2})$, and the lower bound follows from Fano's inequality applied to the minimum-distance error event.
+\end{proof}
+
+\begin{proposition}[low-SNR energy optimum and the AM--GM gap]\label{prop:low}
+Let $\Bk=\Nk\tilde{\Bk}$ with per-user budget $\|\Frf\Bk\|_F^2\le d/K$-equivalently $\|\tilde\Bk\|_F^2\le d$ in the whitened domain, and let $\lambda_{k,i}=|[\Rk]_{ii}|^2$ with $\Gk\tilde\Bk=\mathbf{Q}\Rk$. Then
+\begin{equation}
+\prod\nolimits_{i=1}^{d}\lambda_{k,i}\ \le\ \prod\nolimits_{i=1}^{d}\sigma_{k,i}^2 ,
+\label{eq:prodbound}
+\end{equation}
+and, if $\tilde\Bk$ is semi-unitary (equal power per stream), $\sum_i\lambda_{k,i}\le\sum_{i\le d}\sigma_{k,i}^2$ with equality iff $\tilde\Bk$ spans the leading right singular subspace of $\Gk$ (SVD branch). Consequently, with $\mathrm{AM}_k=\frac1d\sum_i\sigma_{k,i}^2$ and $\mathrm{GM}_k=(\prod_i\sigma_{k,i}^2)^{1/d}$,
+\begin{equation}
+R_{\mathrm{SVD}}(\rho)-R_{\mathrm{GMD}}(\rho)=a_1\rho\sum_{k=1}^{K}d\big(\mathrm{AM}_k-\mathrm{GM}_k\big)+o(\rho),
+\label{eq:amgm}
+\end{equation}
+which is strictly positive for all sufficiently small $\rho>0$ unless every reduced-channel spectrum is flat. Allowing water-filling on the same subspace only enlarges $\sum_i\lambda_{k,i}$ (up to $d\,\sigma_{k,1}^2$ as $\rho\to0$), so \eqref{eq:amgm} remains a lower bound on the SVD-family advantage.
+\end{proposition}
+\begin{proof}
+Write $\tilde\Bk=\mathbf{U}_{\!B}\bm{\Sigma}_{B}\mathbf{V}_{B}^{\mathsf H}$. Since $\|\tilde\Bk\|_F^2=\sum_i\sigma_i^2(\tilde\Bk)\le d$, AM--GM gives $\prod_i\sigma_i(\tilde\Bk)\le(\|\tilde\Bk\|_F^2/d)^{d/2}\le1$, and the multiplicative singular-value inequality gives $\prod_{i\le d}\sigma_i(\Gk\tilde\Bk)\le\prod_{i\le d}\sigma_i(\Gk)\prod_{i\le d}\sigma_i(\tilde\Bk)$. Because $\prod_i|[\Rk]_{ii}|=\prod_i\sigma_i(\Gk\tilde\Bk)$, \eqref{eq:prodbound} follows. The equal-power statement is the Ky-Fan maximum principle \cite{Fan1950KyFan}. Substituting $\lambda^{\mathrm{SVD}}_{k,i}=\sigma_{k,i}^2$ and $\lambda^{\mathrm{GMD}}_{k,i}=\mathrm{GM}_k$ into Lemma~\ref{lem:scalar} gives \eqref{eq:amgm}; the water-filling claim follows from $\sum_i\sigma_{k,i}^2p_{k,i}\ge\sum_i\sigma_{k,i}^2$ whenever $\{p_{k,i}\}$ concentrates on the largest $\sigma_{k,i}^2$.
+\end{proof}
+
+\begin{proposition}[equal-energy optimality of GMD/UCD]\label{prop:equal}
+Under the hypotheses of Prop.~\ref{prop:low}:
+\begin{enumerate}
+\item[(i)] $\max_{\tilde\Bk}\min_i\lambda_{k,i}=\mathrm{GM}_k$, attained iff $\lambda_{k,i}=\mathrm{GM}_k$ for all $i$, i.e.\ by the GMD branch;
+\item[(ii)] if a design is constrained to equal per-stream energy, $\lambda_{k,i}\equiv\lambda$, then $\lambda\le\mathrm{GM}_k$, so GMD maximizes the worst-stream rate $I(\rho\lambda)$ and the sum rate $d\,I(\rho\lambda)$ simultaneously, at \emph{every} $\rho$, within that family;
+\item[(iii)] MMSE-UCD with $\alpha=1/\rho$ is an equal-gain design whose gains converge to $\mathrm{GM}_k$ as $\rho\to\infty$, so it is asymptotically optimal in the same sense while adding receiver-side regularization at finite $\rho$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(i) By \eqref{eq:prodbound}, $\min_i\lambda_{k,i}\le(\prod_i\lambda_{k,i})^{1/d}\le\mathrm{GM}_k$; the GMD decomposition attains equality with semi-unitary $\tilde\Bk$ \cite{Jiang2005GMD}. (ii) With $\lambda_{k,i}\equiv\lambda$, \eqref{eq:prodbound} gives $\lambda^d\le\prod_i\sigma_{k,i}^2$; $I$ is increasing, so the largest feasible $\lambda$ maximizes both objectives. (iii) Equalizing the MMSE diagonal equalizes $\rho\lambda/(1+\rho\lambda)$, hence $\lambda$; as $\alpha\to0$ the construction reduces to the GMD factorization.
+\end{proof}
+
+\begin{proposition}[high-SNR worst-stream optimum]\label{prop:high}
+Let $m_d=mdK$. Under (A1)--(A3), as $\rho\to\infty$,
+\begin{align}
+m_d-R_{\mathrm{SVD}}(\rho)&=\Theta\!\Big(e^{-\rho\,\frac{\delta^2}{4}\min_k\sigma_{k,d}^2}\Big),\label{eq:defsvd}\\
+m_d-R_{\mathrm{GMD}}(\rho)&=O\!\Big(dKc_1\,e^{-\rho\,\frac{\delta^2}{4}\mathrm{GM}}\Big),\label{eq:defgmd}
+\end{align}
+where $\mathrm{GM}$ denotes the geometric mean level of the equal-gain branch. Since $\mathrm{GM}_k\ge\sigma_{k,d}^2$ with equality iff the $k$-th spectrum is flat, for any non-flat spectrum
+\begin{multline}
+\lim_{\rho\to\infty}\frac{1}{\rho}\log\frac{m_d-R_{\mathrm{SVD}}(\rho)}{m_d-R_{\mathrm{GMD}}(\rho)}\\
+\ge\ \frac{\delta^2}{4}\big(\mathrm{GM}_k-\sigma_{k,d}^2\big)\ >\ 0,
+\label{eq:exponent}
+\end{multline}
+so $R_{\mathrm{GMD}}>R_{\mathrm{SVD}}$ for all sufficiently large $\rho$.
+\end{proposition}
+\begin{proof}
+Apply \eqref{eq:highu} stream-wise. The SVD deficit is dominated by its weakest stream, the GMD deficit by $dK$ identical terms with gain $\mathrm{GM}_k\ge\sigma_{k,d}^2$; taking logarithms and dividing by $\rho$ yields \eqref{eq:exponent}.
+\end{proof}
+
+\begin{corollary}[existence and spectral determination of the crossing]\label{cor:cross}
+$\Delta R(\rho)\triangleq R_{\mathrm{GMD}}(\rho)-R_{\mathrm{SVD}}(\rho)$ is continuous on $(0,\infty)$, negative for small $\rho$ and positive for large $\rho$ whenever at least one reduced-channel spectrum is non-flat. Hence a crossing $\rho^\star$ exists, and $\rho^\star$ is a function of the reduced-channel spectra only, through $\{\mathrm{AM}_k-\mathrm{GM}_k\}$, $\{\mathrm{GM}_k\}$ and $\{\sigma_{k,d}^2\}$.
+\end{corollary}
+
+\begin{remark}[THP modulo folding]\label{rem:fold}
+(A1) neglects the receiver modulo. Its exact effect is to replace $I(u)$ in \eqref{eq:gmi} by the wrapped-likelihood metric $I_{\mathrm{thp}}(u)=m-\Ebar[\log_2\sum_{\tilde x}\sum_{\mathbf{j}\in\{-1,0,1\}^2}e^{-u|\mathrm{mod}(x+n/\sqrt u,p)-\tilde x-\mathbf{j}p|^2}]$, which satisfies $I_{\mathrm{thp}}\le I$ with a penalty that peaks at $0.855$~bit/stream near $u\approx2$ and falls below $0.01$~bit for $u\gtrsim150$. Therefore the practical crossing obeys $\rho^\star_{\mathrm{actual}}\ge\rho^\star_{\mathrm{ideal}}$, and the propositions characterize the high-SNR side exactly while providing a \emph{lower bound} on the SVD advantage at low SNR.
+\end{remark}
+
+\begin{proposition}[quadratic threshold regret]\label{prop:regret}
+Let $\tau_c$ be a channel's crossing in dB, $\hat\tau$ the threshold used by a switching policy, and $\Delta R$ $L$-Lipschitz in the dB threshold. If the policy is assessed by its rate averaged over an operating band of width $W$ (in dB), then
+\begin{equation}
+\Ebar_{s\in\mathrm{band}}\big[\mathrm{loss}(s)\big]\ \le\ \frac{L}{2W}\,(\hat\tau-\tau_c)^2,
+\label{eq:regret}
+\end{equation}
+and after averaging over channels $\Ebar[\mathrm{regret}]\le\frac{L}{2W}\big(\mathrm{bias}^2+\mathrm{variance}\big)$.
+\end{proposition}
+\begin{proof}
+At an operating SNR $s$ the policy errs only if $s$ lies between $\tau_c$ and $\hat\tau$, where the loss is $|\Delta R(s)|\le L|s-\tau_c|$ since $\Delta R(\tau_c)=0$. Integrating $L|s-\tau_c|$ over that interval and dividing by $W$ gives \eqref{eq:regret}.
+\end{proof}
+Prop.~\ref{prop:regret} says that threshold errors are second-order benign, and it explains why a single offline threshold can attain a per-channel oracle when the empirical spread of $\tau_c$ is small.
+
+\section{Threshold Selection and Prediction}
+\label{sec:learn}
+
+\textbf{Offline cut.} On the training channels we grid-search a single threshold $\tau^\star\in\{\pm\infty\}\cup\{\mathrm{SNR\ grid}\}$ maximizing the average rate of the policy ``SVD below $\tau$, best of GMD/UCD at or above $\tau$''. Hyperparameters are chosen on the validation split; the test split never influences them. A three-regime variant additionally selects $\tau_0$ below which the linear RZF branch is used.
+
+\textbf{Online prediction.} Cor.~\ref{cor:cross} states that $\tau_c$ is a function of the reduced-channel spectrum, and Prop.~\ref{prop:high} shows the crossing happens at a critical \emph{per-stream} SNR $\rho^\star\lambda$, which suggests the two-feature log-linear model
+\begin{equation}
+\hat\tau_c=\beta_0-\beta_1\,10\log_{10}\overline{\mathrm{AM}}+\beta_2\,10\log_{10}\xi ,
+\label{eq:ols}
+\end{equation}
+with $\overline{\mathrm{AM}}$ the mean reduced-channel eigenvalue over users and $\xi$ the estimator's posterior normalized MSE. The coefficients are fitted by least squares on training crossings only. As an unstructured alternative we also train a two-layer branch classifier on the full spectral token vector (per-user log singular values of \eqref{eq:reduced}, whitening condition numbers, $\xi$) with rate-weighted cross-entropy. Both predictors are evaluated on the untouched test split; all confidence intervals are bootstrap resamples of independent channels.
+
+\section{Numerical Results}
+\label{sec:num}
+
+\textbf{Setup.} $K=8$, $N_r=4$, $N_t=128$, $N_{\mathrm{RF}}=32$, $d=4$ ($32$ streams, ceiling $192$~bit/s/Hz), 64-QAM Gray, shared phase-extraction RF and full receive-space BD. Channels are $1000$ independent CDL-A snapshots ($f_c=3.5$~GHz, $30$~ns delay spread, zero Doppler, one zero-frequency bin, per-link normalized) generated with Sionna~1.1.0 / TensorFlow~2.15.1 on CPU \cite{Hoydis2022Sionna,TR38901}; the pool, its hash and all code hashes are archived. Splits are disjoint at the channel level ($600/200/200$). For every channel and SNR all branches share the same $256\times2$ payload symbols and noise draws, so all differences are paired. Estimated CSI uses a moment-matched Gaussian MMSE estimator built from $2048$ independent prior links; designs and receivers use $\hat{\mathbf H}$ while propagation uses $\mathbf H$. Three CSI modes are reported: perfect, \emph{tracking} (pilot SNR $=$ data SNR) and \emph{stale} (pilots fixed at $20$~dB). Rates are gross payload bit-metric rates.
+
+\textbf{1) The crossing is universal and tight.} Under perfect CSI every one of the $200$ test channels crosses: the median $\tau_c$ is $22.5$~dB (mean $21.4$~dB) with a $1.26$~dB standard deviation, and the threshold fitted on training ($22.5$~dB) coincides with the one fitted on validation. The switching policy therefore attains the \emph{per-channel} oracle and the oracle over all structured branches simultaneously ($+7.32$~bit/s/Hz over always-SVD at $25$~dB; $95\%$ CI $[7.11,7.52]$; win fraction $1.00$). Fig.~\ref{fig:rate} shows the branch curves and Fig.~\ref{fig:delta} the paired differences with bootstrap bands.
+
+\textbf{2) Size of the effect.} Over the $13$-point SNR grid the switching policy averages $136.6$~bit/s/Hz against $135.0$ for always-SVD and $126.3$ for always-GMD. Pointwise, the gain over always-SVD is $+5.57$, $+7.32$, $+4.93$ and $+2.04$~bit/s/Hz at $22.5$, $25$, $27.5$ and $30$~dB ($2.9$--$4.1\%$ of the ceiling; $95\%$ CI $[7.11,7.52]$ and win fraction $1.00$ at the peak). Equivalently, reaching $95\%$ of the ceiling needs $26.06$~dB with SVD but $24.13$~dB with GMD ($1.93$~dB saving), and reaching $98\%$ needs $28.81$ vs.\ $25.78$~dB ($3.02$~dB saving). Uncoded BER follows the same ordering (Fig.~\ref{fig:ber}).
+
+\textbf{3) Prediction is only needed under imperfect CSI.} With tracking pilots the crossing moves to $25.0$~dB (still $100\%$ of channels, $1.27$~dB spread), the gain rises to $+7.47$~bit/s/Hz at $27.5$~dB, and the average rate of the switching policy rises from $123.7$ (always-SVD) to $125.4$~bit/s/Hz. Reusing the perfect-CSI threshold under tracking costs at most $0.19$~bit/s/Hz (at $22.5$~dB, $0.1\%$ of the ceiling), consistent with the quadratic bound of Prop.~\ref{prop:regret}: with $L=2.32$~bit/dB, $W=30$~dB and a $2.5$~dB error the bound is $0.24$~bit. The two-feature predictor \eqref{eq:ols} reaches a test MAE of $0.65$~dB ($R^2=0.64$, $100\%$ of channels within $2.5$~dB) and recovers the full oracle gain (measured regret $0.003$~bit against a bound of $0.024$~bit); its fitted energy coefficient $\beta_1=1.30$ (perfect CSI) and $1.03$ (tracking) is close to the value $1$ implied by the critical-per-stream-SNR structure of Prop.~\ref{prop:high}. The 14-class crossing classifier is slightly more accurate in MAE ($0.24$~dB) but identical in rate; the unstructured branch classifier is \emph{worse} ($+6.75$~bit/s/Hz peak, win fraction $0.93$, regret $0.27$~bit): imposing the monotone single-threshold structure beats free-form classification. With stale $20$~dB pilots, $\tau_c$ moves to $32.5$~dB with a $4.2$~dB spread, only $78.5\%$ of channels still cross, prediction degrades (MAE $2.3$~dB, $59\%$ coverage), and all BD-based branches hit an error floor near $147$~bit/s/Hz before collapsing---the expected behaviour of bit-metric decoding under a fixed relative channel error.
+
+\textbf{4) Low SNR belongs to the linear branch.} Below $15$~dB the RZF chain beats every BD-based branch ($+14.31$~bit/s/Hz over SVD at $5$~dB, $+39\%$, win fraction $1.00$) because BD nulling spends energy that regularization preserves; water-filling recovers part of it inside the SVD family ($+3.98$~bit/s/Hz at $5$~dB, converging to equal-power SVD above $20$~dB). The two-threshold policy $(\tau_0,\tau_1)=(15.0,22.5)$~dB attains the oracle over all five branches at every SNR ($139.6$~bit/s/Hz average), so the practical receiver-aware policy is three-regime: linear MMSE, then SVD, then GMD/UCD-THP.
+
+\textbf{5) Theory meets measurement.} Using the repository's own construction code we extracted the per-stream gains $\lambda_{k,i}$ of every branch on $40$ test channels and verified the structural claims exactly: $\lambda^{\mathrm{SVD}}_{k,i}=\sigma_{k,i}^2$ and $\lambda^{\mathrm{GMD}}_{k,i}=\mathrm{GM}_k$ to machine precision, $\prod_i\lambda^{\mathrm{GMD}}_{k,i}=\prod_i\sigma_{k,i}^2$ with zero violations of \eqref{eq:prodbound}, and MMSE-UCD's relative deviation from the equal-gain optimum falling from $154\%$ at $5$~dB to $0.6\%$ at $35$~dB, as Prop.~\ref{prop:equal}(iii) predicts. Substituting these gains into \eqref{eq:gmi}---and into the wrapped-likelihood metric of Remark~\ref{rem:fold} for the THP branches---gives an analytic reference that matches the simulated SVD and SVD-WF curves to $0.02$~bit in the channel mean ($0.20$~bit per channel-SNR point, at the Monte-Carlo noise level) and the GMD curve to $0.27$~bit ($0.23\%$); the UCD curve, whose receiver is neither orthonormal nor exactly triangular, matches to $1.4$~bit ($1.1\%$). The predicted crossing median is $20$~dB against a measured $22.5$~dB, with $82.5\%$ exact per-channel agreement and $0.44$~dB MAE on the $2.5$~dB grid; the $\Delta R$ sign pattern agrees on $98.7\%$ of channel-SNR points (correlation $0.998$). Ignoring modulo folding would place the crossing at the lowest simulated SNR, more than $17$~dB too low (Fig.~\ref{fig:theory}). Finally, the low-SNR law \eqref{eq:amgm} is confirmed in its own regime: the measured-to-predicted gap ratio tends to $1.002$, $1.002$ and $0.985$ at $-40$, $-30$ and $-15$~dB, with $a_1=1.0992=\log_2(e)\kappa_{\mathcal X}$ and $\kappa_{\mathcal X}=0.7619$ for Gray 64-QAM. The scalar deficit exponent of Lemma~\ref{lem:scalar} is confirmed to $5.6\%$ (fitted $-0.0251$ vs.\ $-\delta^2/4=-0.0238$); per-channel fits of the multi-stream deficits agree with $(\delta^2/4)\sigma_{k,d}^2$ and $(\delta^2/4)\mathrm{GM}_k$ to within $26\%$ and $23\%$, limited by the narrow SNR window in which the deficits are numerically resolvable.
+
+\textbf{6) What predicts $\tau_c$.} The dominant correlate of $\tau_c$ is the reduced-channel \emph{energy scale} (Pearson $r=-0.81$ against $\overline{\mathrm{AM}}$, $r=-0.58$ against the weakest eigenvalue), not its spread ($r=+0.14$ against the relative AM--GM gap; $r=+0.27$ against the mean log condition number). This is exactly the $\rho^\star\lambda$ structure of Prop.~\ref{prop:high}: the spread enters only through the second-order term of \eqref{eq:amgm}, which is why the two-feature model \eqref{eq:ols} suffices.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{fig1_rate_vs_snr.png}
+\caption{Simulated bit-metric sum rate versus total transmit SNR on the $200$ test channels (mean, $95\%$ bootstrap bands). Left: perfect CSI; right: tracking pilots. The dashed black curve is the oracle over all branches; the two threshold policies coincide with it.}
+\label{fig:rate}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{fig2_delta_vs_svd.png}
+\caption{Paired gain over always-SVD with $95\%$ bootstrap confidence bands. Equal-gain branches lose at low SNR and win above the crossing; the sign flip is resolved with zero overlap of the confidence band at $25$~dB and beyond.}
+\label{fig:delta}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{fig3_crossing.png}
+\caption{Left: distribution of the per-channel crossing $\tau_c$ (every test channel crosses). Middle: predicted versus true $\tau_c$ for the two-feature predictor. Right: $\tau_c$ versus the reduced-channel AM/GM eigenvalue spread; the energy scale, not the spread, dominates.}
+\label{fig:cross}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{fig4_theory.png}
+\caption{Left: the analytic receiver-aware reference of Sec.~\ref{sec:theory} (dashed) against the simulated branches (solid) on $40$ test channels; the dotted curve is the idealized reference that neglects modulo folding. Right: the folding penalty $I(u)-I_{\rm thp}(u)$ of Remark~\ref{rem:fold}; the dotted vertical lines mark the mean per-stream SNR of the GMD branch at $5$, $15$ and $25$~dB.}
+\label{fig:theory}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{fig5_ber_floor.png}
+\caption{Left: uncoded BER, perfect CSI. Right: with pilots fixed at $20$~dB all BD-based branches reach an error floor near $147$~bit/s/Hz and then degrade, while the equal-gain branch degrades last.}
+\label{fig:ber}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Test-split summary ($200$ channels, ceiling $192$~bit/s/Hz). Gains are over always-SVD; CI are bootstrap over channels.}
+\label{tab:summary}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+ & perfect CSI & tracking & stale pilots \\
+\midrule
+fitted threshold $\tau^\star$ (dB) & 22.5 & 25.0 & 32.5 \\
+validation-fitted $\tau^\star$ (dB) & 22.5 & 25.0 & 32.5 \\
+channels that cross & 100\% & 100\% & 78.5\% \\
+median $\tau_c$ / std (dB) & 22.5 / 1.26 & 25.0 / 1.27 & 30.0 / 4.23 \\
+peak gain of switching (bit/s/Hz) & $+7.32$ & $+7.47$ & $+9.65$ \\
+\quad 95\% CI & $[7.11,7.52]$ & $[7.23,7.69]$ & $[7.88,11.31]$ \\
+\quad at SNR (dB) & 25.0 & 27.5 & 35.0 \\
+learned-$\hat\tau$ MAE (dB) & 0.24 & 0.34 & 2.89 \\
+two-feature MAE (dB) / $R^2$ & 0.65 / 0.64 & 0.76 / 0.48 & 2.33 / 0.57 \\
+mean rate, switching (bit/s/Hz) & 136.6 & 125.4 & 100.2 \\
+mean rate, always-SVD (bit/s/Hz) & 135.0 & 123.7 & 99.3 \\
+SNR saving at 95\% ceiling (dB) & 1.93 & 2.03 & --- \\
+SNR saving at 98\% ceiling (dB) & 3.02 & 3.19 & --- \\
+RZF gain at 5 dB (bit/s/Hz) & $+14.31$ & $+16.20$ & $+14.57$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Conclusion}
+On a fixed shared-RF/BD front end, the finite-alphabet bit-metric rate of a multiuser hybrid precoder is maximized by energy-concentrating SVD-type transmission at low SNR and by equal-gain GMD/UCD-THP at high SNR, and the reversal point is a spectrally determined, practically predictable quantity. We quantified both sides in closed form, proved that GMD is the optimum of the equal-energy family, bounded the cost of a wrong threshold quadratically, and measured the whole picture on a reproducible CDL-A pool. The remaining design freedom is the front end itself: optimizing the shared RF stage under a finite-alphabet, receiver-aware objective is the natural next step.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
