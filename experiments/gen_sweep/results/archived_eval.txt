@@ -1,0 +1,27 @@
+analytical predictor: eta=1.011905 C_fin=15.84660 C_mod=18.11040 ratio=1.142857 (L/(L-1)=1.142857)
+
+[gmd] reference crossing mean 20.302 dB std 0.759 unique 200/200
+rule                             MAE dB     bias     max  regret bit
+closed_form                      1.6835  +1.5435   5.380     0.14725
+closed_form_newton4              0.1728  +0.0020   0.691     0.00160
+closed_form_fast_newton5         0.0631  -0.0092   0.208     0.00025
+closed_form_brent                0.0631  -0.0091   0.208     0.00025
+q_proxy_bisection                0.3858  -0.3853   0.656     0.00724
+fixed_cut_median                 0.6107  +0.0418   2.644     0.03888
+fixed_cut_22p5db                 2.2035  +2.1983   3.859     0.03888
+always_svd                            -        -       -     1.58953
+always_thp                            -        -       -    10.34866
+
+[ucd] reference crossing mean 20.088 dB std 0.745 unique 200/200
+rule                             MAE dB     bias     max  regret bit
+closed_form                      1.8566  +1.7571   5.626     0.16189
+closed_form_newton4              0.1878  +0.0317   0.873     0.00357
+closed_form_fast_newton5         0.0683  +0.0025   0.260     0.00033
+closed_form_brent                0.0682  +0.0026   0.261     0.00033
+q_proxy_bisection                0.3722  -0.3709   0.666     0.00737
+fixed_cut_median                 0.5973  +0.0418   2.404     0.05200
+fixed_cut_22p5db                 2.4123  +2.4119   4.134     0.05200
+always_svd                            -        -       -     1.63152
+always_thp                            -        -       -     9.14398
+
+WROTE /tmp/th/archived_eval.json
