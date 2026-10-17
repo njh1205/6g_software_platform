@@ -1,0 +1,4 @@
+[
+  {"num_users": 4, "num_tx_antennas": 64, "num_rx_antennas": 4, "num_rf_chains": 16, "num_streams_per_user": 4, "num_channels": 2000, "comment": "K=4 d=4 Nt=64 Nrf=16 (BD: 16>=(4-1)*4+4=16)"},
+  {"num_users": 8, "num_tx_antennas": 128, "num_rx_antennas": 4, "num_rf_chains": 32, "num_streams_per_user": 4, "num_channels": 2000, "comment": "K=8 d=4 Nt=128 Nrf=32 (BD: 32>=(8-1)*4+4=32)"}
+]

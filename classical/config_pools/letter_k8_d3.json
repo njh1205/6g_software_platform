@@ -1,0 +1,10 @@
+[
+  {
+    "num_users": 8,
+    "num_tx_antennas": 128,
+    "num_rx_antennas": 4,
+    "num_rf_chains": 32,
+    "num_streams_per_user": 3,
+    "num_channels": 80
+  }
+]
