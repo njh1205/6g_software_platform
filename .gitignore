@@ -19,3 +19,15 @@ Thumbs.db
 *.log
 *.out
 *.toc
+
+# ---- Bulk experiment outputs (source of the 1000+ changes; not source) ----
+/classical/results/
+/ai/results/
+/results/
+/photo/
+/result/
+/.upload_tmp/
+/letter/
+/作业*/
+*.pt
+paper/tvt_short/revision_backups/
