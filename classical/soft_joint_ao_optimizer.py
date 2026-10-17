@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -85,6 +87,7 @@ class JointFixedReceiverSoftObjective:
         strategy: str,
         device: str = "cpu",
         svd_receiver_mode: str = "parallel",
+        labeling: str = "gray_standard",
     ):
         self.env = env
         self.user_channels = np.asarray(user_channels, dtype=complex)
@@ -93,6 +96,7 @@ class JointFixedReceiverSoftObjective:
         self.sample_average = sample_average
         self.strategy = str(strategy).lower()
         self.svd_receiver_mode = str(svd_receiver_mode).lower()
+        self.labeling = str(labeling)
         self.device = torch.device(device)
         self.real_dtype = torch.float32
         self.complex_dtype = torch.complex64
@@ -105,7 +109,7 @@ class JointFixedReceiverSoftObjective:
             for channel in self.user_channels
         ]
 
-        symbols_np, bits_np = get_constellation(bits_per_symbol)
+        symbols_np, bits_np = get_constellation(bits_per_symbol, labeling=self.labeling)
         self.constellation = torch.as_tensor(symbols_np, dtype=self.complex_dtype, device=self.device)
         self.bit_table = torch.as_tensor(bits_np, dtype=self.real_dtype, device=self.device)
         self.mask_one_tensor, self.mask_zero_tensor = self._build_bit_masks(self.bit_table)
@@ -481,21 +485,11 @@ class JointFixedReceiverSoftObjective:
         effective_stack = torch.stack(effective_channels, dim=0)
         projected_stack = torch.stack(projected_blocks, dim=0)
 
-        if self.strategy == "ucd" and frozen_analog_state is not None:
-            runtime_q_chains = list(frozen_analog_state.q_chains)
-            runtime_noise_cholesky = list(frozen_analog_state.noise_cholesky)
-            runtime_noise_std = list(frozen_analog_state.noise_std)
-        elif self.strategy == "ucd":
-            runtime_q_chains, runtime_noise_cholesky, runtime_noise_std = self._current_ucd_receiver_chains(f_rf)
-        else:
-            runtime_q_chains = []
-            runtime_noise_cholesky = []
-            runtime_noise_std = []
-
         rotated_blocks = []
         equalizer_diagonal_channels = []
         metric_diagonal_channels = []
         current_blocks = []
+        matched_noise_cholesky = []
         for user_idx in range(self.env.num_users):
             rx_blocks = torch.matmul(
                 effective_stack[user_idx].unsqueeze(0),
@@ -508,11 +502,20 @@ class JointFixedReceiverSoftObjective:
                 current_block = triangular_block
                 current_diag = torch.diagonal(triangular_block, dim1=0, dim2=1)
                 metric_diag = current_diag
-            else:
-                current_q = runtime_q_chains[user_idx]
-                current_block = current_q.conj().transpose(0, 1) @ rx_blocks[user_idx]
+            elif self.strategy == "ucd":
+                # Soft-AO changes the digital block, so the canonical UCD Q is no
+                # longer matched. Re-triangularize the actual desired block.
+                desired_block = rx_blocks[user_idx]
+                current_q, current_block = self._qr_factors_with_positive_diagonal(
+                    desired_block
+                )
                 current_diag = torch.diagonal(current_block, dim1=0, dim2=1)
-                metric_diag = current_diag / runtime_noise_std[user_idx].to(dtype=self.complex_dtype)
+                noise_cholesky = self._noise_cholesky_from_q(current_q)
+                noise_std = self._noise_std_from_q(current_q)
+                metric_diag = current_diag / noise_std.to(dtype=self.complex_dtype)
+                matched_noise_cholesky.append(noise_cholesky)
+            else:
+                raise ValueError(f"Unsupported AO strategy: {self.strategy}")
             current_blocks.append(current_block)
             rotated_user = torch.matmul(
                 current_q.conj().transpose(0, 1).unsqueeze(0),
@@ -538,7 +541,7 @@ class JointFixedReceiverSoftObjective:
             else:
                 colored_noise_all = torch.matmul(
                     noise_all,
-                    torch.stack(runtime_noise_cholesky, dim=0).transpose(1, 2),
+                    torch.stack(matched_noise_cholesky, dim=0).transpose(1, 2),
                 )
 
             if self.strategy == "svd":
@@ -635,6 +638,7 @@ def _build_explicit_initialization(
     f_rf: np.ndarray,
     f_bb: np.ndarray,
     device: str,
+    labeling: str,
 ) -> BaselineInitialization:
     normalized_strategy = str(strategy).lower()
     if normalized_strategy == "svd":
@@ -665,6 +669,7 @@ def _build_explicit_initialization(
         strategy=normalized_strategy,
         device=device,
         svd_receiver_mode=receiver_mode if normalized_strategy == "svd" else "sic",
+        labeling=labeling,
     )
     coeff_blocks = [
         torch.nn.Parameter(torch.as_tensor(block, dtype=objective.complex_dtype, device=objective.device))
@@ -699,6 +704,7 @@ def _build_explicit_initialization(
             snr_per_stream=snr_per_stream,
             bits_per_symbol=bits_per_symbol,
             sample_average=eval_average,
+            labeling=labeling,
         )
     elif receiver_mode == "ucd_thp":
         ucd_chain = env.build_structured_digital_chain(
@@ -716,6 +722,7 @@ def _build_explicit_initialization(
             snr_per_stream=snr_per_stream,
             bits_per_symbol=bits_per_symbol,
             sample_average=eval_average,
+            labeling=labeling,
         )
     else:
         raise ValueError(f"Unsupported receiver mode: {receiver_mode}")
@@ -767,6 +774,8 @@ def _run_joint_ao_from_initialization(
     final_temperature: float,
     selection_temperature: float,
     grad_clip_norm: float | None,
+    freeze_projector_during_analog: bool = True,
+    return_best_selection: bool = True,
     debug: bool = False,
 ) -> tuple[
     SoftRateAverageEvaluation,
@@ -849,7 +858,11 @@ def _run_joint_ao_from_initialization(
                     }
                 )
 
-        frozen_analog_state = objective.capture_frozen_analog_state(theta_param)
+        frozen_analog_state = (
+            objective.capture_frozen_analog_state(theta_param)
+            if freeze_projector_during_analog
+            else None
+        )
         optimizer_theta = torch.optim.Adam([theta_param], lr=analog_lr)
         for analog_idx in range(analog_steps):
             optimizer_theta.zero_grad(set_to_none=True)
@@ -919,9 +932,16 @@ def _run_joint_ao_from_initialization(
             best_theta = theta_param.detach().clone()
             best_digital = [param.detach().clone() for param in digital_params]
 
+    if return_best_selection:
+        final_theta = best_theta
+        final_digital = best_digital
+    else:
+        final_theta = theta_param.detach().clone()
+        final_digital = [param.detach().clone() for param in digital_params]
+
     optimized_soft_train_eval, optimized_f_rf, optimized_f_bb = objective.evaluate(
-        best_theta,
-        best_digital,
+        final_theta,
+        final_digital,
         soft_temperature=selection_temperature,
     )
     if objective.strategy == "svd":
@@ -944,21 +964,14 @@ def _run_joint_ao_from_initialization(
                 sample_average=eval_average,
             )
     else:
-        optimized_ucd_chain = env.build_structured_digital_chain(
-            user_channels=receiver_user_channels,
-            f_rf=optimized_f_rf,
-            snr_per_stream=snr_per_stream,
-            strategy="ucd",
-        )
-        optimized_receiver_eval = env.evaluate_ucd_precoder_current_receiver_average_b_chain(
+        optimized_receiver_eval = env.evaluate_precoder_current_receiver_average_thp(
             user_channels=receiver_user_channels,
             f_rf=optimized_f_rf,
             f_bb=optimized_f_bb,
-            q_chains=optimized_ucd_chain.q_chains,
-            r_chains=optimized_ucd_chain.r_chains,
             snr_per_stream=snr_per_stream,
             bits_per_symbol=bits_per_symbol,
             sample_average=eval_average,
+            labeling=objective.labeling,
         )
     return (
         optimized_soft_train_eval,
@@ -993,6 +1006,9 @@ def optimize_soft_joint_ao(
     initial_f_rf: np.ndarray | None = None,
     initial_f_bb: np.ndarray | None = None,
     debug: bool = False,
+    labeling: str = "gray_standard",
+    freeze_projector_during_analog: bool = False,
+    return_best_selection: bool = False,
 ) -> SoftJointAOResult:
     if final_temperature is None:
         final_temperature = initial_temperature
@@ -1018,6 +1034,7 @@ def optimize_soft_joint_ao(
         f_rf=initial_f_rf,
         f_bb=initial_f_bb,
         device=device,
+        labeling=labeling,
     )
 
     if baseline.strategy == "svd":
@@ -1037,6 +1054,7 @@ def optimize_soft_joint_ao(
             strategy="svd",
             device=device,
             svd_receiver_mode=baseline.receiver_mode,
+            labeling=labeling,
         )
     elif baseline.strategy == "ucd":
         q_chains = env.build_structured_digital_chain(
@@ -1054,6 +1072,7 @@ def optimize_soft_joint_ao(
             q_chains=q_chains,
             strategy="ucd",
             device=device,
+            labeling=labeling,
         )
     else:
         raise ValueError(f"Unsupported AO initialization strategy: {baseline.strategy}")
@@ -1084,6 +1103,8 @@ def optimize_soft_joint_ao(
         final_temperature=final_temperature,
         selection_temperature=selection_temperature,
         grad_clip_norm=grad_clip_norm,
+        freeze_projector_during_analog=freeze_projector_during_analog,
+        return_best_selection=return_best_selection,
         debug=debug,
     )
 

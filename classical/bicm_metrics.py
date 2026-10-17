@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import itertools
 from dataclasses import dataclass
 from functools import lru_cache
@@ -17,8 +19,30 @@ def stable_logsumexp(x: np.ndarray) -> float:
 
 
 def stable_binary_logloss_from_signed_llr(signed_llr: float) -> float:
-    """?? stable binary logloss from signed llr ???"""
+    """Return binary cross-entropy in bits for a signed LLR."""
     return float(np.logaddexp(0.0, -float(signed_llr)) / np.log(2.0))
+
+
+def bit_llr_from_distances(
+    distances: np.ndarray,
+    mask_zero: np.ndarray,
+    mask_one: np.ndarray,
+    *,
+    max_log: bool = False,
+) -> float:
+    """Compute a bit LLR from squared distances.
+
+    ``max_log=False`` is the log-sum-exp metric used by the paper's
+    receiver-aware definition; ``max_log=True`` is an explicit approximation
+    retained for large candidate sets.
+    """
+    distances = np.asarray(distances, dtype=float)
+    if max_log:
+        return float(np.min(distances[mask_zero]) - np.min(distances[mask_one]))
+    return float(
+        stable_logsumexp(-distances[mask_one])
+        - stable_logsumexp(-distances[mask_zero])
+    )
 
 
 @dataclass(frozen=True)
@@ -418,10 +442,14 @@ def estimate_bicm_gmi(
     bits_per_symbol: int,
     num_samples: int = 256,
     seed: int | None = None,
+    labeling: str = "gray_standard",
+    max_log: bool = False,
 ) -> float:
-    """?????bicm gmi?"""
+    """Estimate joint bit-metric GMI with exact or max-log bit metrics."""
     num_streams = upper_triangular_channel.shape[1]
-    vector_symbols, vector_bits = enumerate_symbol_vectors(bits_per_symbol, num_streams)
+    vector_symbols, vector_bits = enumerate_symbol_vectors(
+        bits_per_symbol, num_streams, labeling=labeling
+    )
     num_candidates = vector_symbols.shape[0]
 
     scaled_channel = np.sqrt(snr_per_stream) * upper_triangular_channel
@@ -453,9 +481,9 @@ def estimate_bicm_gmi(
         for stream_idx in range(num_streams):
             for bit_idx in range(bits_per_symbol):
                 mask_zero, mask_one = bit_masks[(stream_idx, bit_idx)]
-                min_zero = np.min(distances[mask_zero])
-                min_one = np.min(distances[mask_one])
-                llr = min_zero - min_one
+                llr = bit_llr_from_distances(
+                    distances, mask_zero, mask_one, max_log=max_log
+                )
                 bit_value = transmitted_bits[stream_idx, bit_idx]
                 signed_llr = (2 * bit_value - 1) * llr
                 loss_sum += stable_binary_logloss_from_signed_llr(signed_llr)
@@ -469,10 +497,13 @@ def estimate_symbol_mi(
     bits_per_symbol: int,
     num_samples: int = 256,
     seed: int | None = None,
+    labeling: str = "gray_standard",
 ) -> float:
     """?????symbol mi?"""
     num_streams = upper_triangular_channel.shape[1]
-    vector_symbols, _ = enumerate_symbol_vectors(bits_per_symbol, num_streams)
+    vector_symbols, _ = enumerate_symbol_vectors(
+        bits_per_symbol, num_streams, labeling=labeling
+    )
     num_candidates = vector_symbols.shape[0]
 
     scaled_channel = np.sqrt(snr_per_stream) * upper_triangular_channel
@@ -503,9 +534,10 @@ def estimate_scalar_bicm_gmi(
     bits_per_symbol: int,
     num_samples: int = 256,
     seed: int | None = None,
+    labeling: str = "gray_standard",
 ) -> float:
     """?????scalar bicm gmi?"""
-    symbols, bits = get_constellation(bits_per_symbol)
+    symbols, bits = get_constellation(bits_per_symbol, labeling=labeling)
     codewords = np.sqrt(snr_per_stream) * channel_gain * symbols
     bit_masks = {}
     for bit_idx in range(bits_per_symbol):
@@ -542,9 +574,10 @@ def estimate_scalar_symbol_mi(
     bits_per_symbol: int,
     num_samples: int = 256,
     seed: int | None = None,
+    labeling: str = "gray_standard",
 ) -> float:
     """?????scalar symbol mi?"""
-    symbols, _ = get_constellation(bits_per_symbol)
+    symbols, _ = get_constellation(bits_per_symbol, labeling=labeling)
     codewords = np.sqrt(snr_per_stream) * channel_gain * symbols
     rng = np.random.default_rng(seed)
     log_cardinality = np.log2(len(symbols))
@@ -568,6 +601,7 @@ def estimate_bicm_gmi_streamwise(
     bits_per_symbol: int,
     num_samples: int = 256,
     seed: int | None = None,
+    labeling: str = "gray_standard",
 ) -> float:
     """?????bicm gmi streamwise?"""
     diag_entries = np.diag(upper_triangular_channel)
@@ -579,7 +613,8 @@ def estimate_bicm_gmi_streamwise(
             bits_per_symbol=bits_per_symbol,
             num_samples=num_samples,
             seed=None if seed is None else seed + stream_idx,
-    )
+            labeling=labeling,
+        )
     return float(total_gmi)
 
 
@@ -983,6 +1018,7 @@ def estimate_symbol_mi_streamwise(
     bits_per_symbol: int,
     num_samples: int = 256,
     seed: int | None = None,
+    labeling: str = "gray_standard",
 ) -> float:
     """?????symbol mi streamwise?"""
     diag_entries = np.diag(upper_triangular_channel)
@@ -994,6 +1030,7 @@ def estimate_symbol_mi_streamwise(
             bits_per_symbol=bits_per_symbol,
             num_samples=num_samples,
             seed=None if seed is None else seed + stream_idx,
+            labeling=labeling,
         )
     return float(total_mi)
 
@@ -1005,8 +1042,10 @@ def estimate_bicm_gmi_auto(
     num_samples: int = 256,
     seed: int | None = None,
     max_joint_candidates: int = 20000,
+    labeling: str = "gray_standard",
+    max_log: bool = False,
 ) -> float:
-    """?????bicm gmi auto?"""
+    """Select joint or streamwise BICM-GMI evaluation by candidate count."""
     constellation_size = 2 ** bits_per_symbol
     num_streams = upper_triangular_channel.shape[1]
     total_candidates = constellation_size ** num_streams
@@ -1017,6 +1056,8 @@ def estimate_bicm_gmi_auto(
             bits_per_symbol=bits_per_symbol,
             num_samples=num_samples,
             seed=seed,
+            labeling=labeling,
+            max_log=max_log,
         )
     return estimate_bicm_gmi_streamwise(
         upper_triangular_channel=upper_triangular_channel,
@@ -1024,6 +1065,7 @@ def estimate_bicm_gmi_auto(
         bits_per_symbol=bits_per_symbol,
         num_samples=num_samples,
         seed=seed,
+        labeling=labeling,
     )
 
 
@@ -1034,6 +1076,7 @@ def estimate_symbol_mi_auto(
     num_samples: int = 256,
     seed: int | None = None,
     max_joint_candidates: int = 20000,
+    labeling: str = "gray_standard",
 ) -> float:
     """?????symbol mi auto?"""
     constellation_size = 2 ** bits_per_symbol
@@ -1046,6 +1089,7 @@ def estimate_symbol_mi_auto(
             bits_per_symbol=bits_per_symbol,
             num_samples=num_samples,
             seed=seed,
+            labeling=labeling,
         )
     return estimate_symbol_mi_streamwise(
         upper_triangular_channel=upper_triangular_channel,
@@ -1053,4 +1097,5 @@ def estimate_symbol_mi_auto(
         bits_per_symbol=bits_per_symbol,
         num_samples=num_samples,
         seed=seed,
+        labeling=labeling,
     )

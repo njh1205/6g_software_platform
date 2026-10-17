@@ -6,6 +6,7 @@ import json
 from dataclasses import asdict, dataclass
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+import random
 import sys
 
 import numpy as np
@@ -23,6 +24,17 @@ for extra_path in (ROOT, CLASSICAL_DIR):
 
 from multiuser_simulation_environment import MultiUserSimulationEnvironment
 from sic_sample_average import build_multiuser_sample_average
+from ai.threshold_pipeline_schema import THRESHOLD_PIPELINE_SCHEMA
+
+
+def seed_training(seed: int) -> None:
+    """Seed model-training RNGs while preserving fast CUDA kernels."""
+    seed = int(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 @dataclass(frozen=True)
@@ -73,7 +85,7 @@ class ResidualSelfAttentionBlock(nn.Module):
         self.attention = nn.MultiheadAttention(
             embed_dim=d_model,
             num_heads=num_heads,
-            dropout=dropout,
+            dropout=0.0,
             batch_first=True,
         )
         self.norm = nn.LayerNorm(d_model)
@@ -116,7 +128,6 @@ class SpectralSetTransformerThresholdRegressor(nn.Module):
         self.token_projection = nn.Sequential(
             nn.Linear(token_dim, d_model),
             nn.GELU(),
-            nn.Dropout(dropout),
             nn.Linear(d_model, d_model),
         )
         self.config_projection = nn.Sequential(
@@ -138,7 +149,6 @@ class SpectralSetTransformerThresholdRegressor(nn.Module):
         self.sign_condition_projection = nn.Sequential(
             nn.Linear(d_model + 3, d_model),
             nn.GELU(),
-            nn.Dropout(dropout),
             nn.Linear(d_model, 1),
         )
 
@@ -253,7 +263,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--d-model", type=int, default=32)
     parser.add_argument("--num-heads", type=int, default=2)
     parser.add_argument("--num-layers", type=int, default=1)
-    parser.add_argument("--dropout", type=float, default=0.1)
+    parser.add_argument("--dropout", type=float, default=0.01)
     parser.add_argument("--disable-amp", action="store_true")
     parser.add_argument("--coarse-snr-step-db", type=float, default=4.0)
     parser.add_argument("--skip-rate-curves", action="store_true")
@@ -343,11 +353,8 @@ def validate_system_config(config: SystemConfig) -> None:
             f"Nr={config.num_rx_antennas}, Nrf={config.num_rf_chains}, "
             f"the nullity lower bound is only {bd_nullity_lower_bound}."
         )
-    if config.num_rf_chains % config.num_users != 0:
-        raise ValueError(
-            "Dedicated per-user RF requires Nrf divisible by K, got "
-            f"{config.num_rf_chains} and {config.num_users}."
-        )
+    # The main model is shared-RF BD; Nrf divisibility by K is only needed
+    # by optional block-supported baselines, not by the shared architecture.
 
 
 def _resolve_config_channel_count(
@@ -490,15 +497,20 @@ def extract_bd_spectral_tokens(
     user_channels: np.ndarray,
     f_rf: np.ndarray,
 ) -> np.ndarray:
-    """Return per-stream tokens with spectral and normalized position features."""
+    """Return per-stream power-whitened spectral tokens."""
 
     effective_channels = env.build_effective_channels(user_channels, f_rf)
     tokens = []
     eps = 1e-12
     for user_idx in range(env.num_users):
         bd_basis = env.build_bd_digital_basis(effective_channels, user_idx)
-        reduced_channel = effective_channels[user_idx] @ bd_basis
-        singular_values = svd(reduced_channel, full_matrices=False, compute_uv=False)
+        _, _, whitened_channel = env.build_power_whitened_bd_channel(
+            effective_channels=effective_channels,
+            f_rf=f_rf,
+            user_index=user_idx,
+            bd_basis=bd_basis,
+        )
+        singular_values = svd(whitened_channel, full_matrices=False, compute_uv=False)
         singular_values = singular_values[: env.num_streams_per_user]
         singular_values = np.maximum(np.asarray(singular_values, dtype=float), eps)
         log_sigma = np.log(singular_values)
@@ -517,7 +529,6 @@ def extract_bd_spectral_tokens(
                 ]
             )
     return np.asarray(tokens, dtype=np.float32)
-
 
 def build_config_features(
     env: MultiUserSimulationEnvironment,
@@ -624,15 +635,16 @@ def evaluate_svd_ucd_rates_on_grid(
             snr_per_stream=snr_per_stream,
             strategy="ucd",
         )
-        svd_eval = env.evaluate_precoder_current_receiver_average_fixed_chain(
-            user_channels=true_channels,
+        svd_eval = env.evaluate_precoder_designed_chain_average(
+            design_user_channels=true_channels,
+            propagation_user_channels=true_channels,
             f_rf=f_rf,
             f_bb=svd_chain.f_bb,
-            r_chains=svd_chain.r_chains,
             q_chains=svd_chain.q_chains,
             snr_per_stream=snr_per_stream,
             bits_per_symbol=int(bits_per_symbol),
             sample_average=sample_average,
+            receiver_mode="parallel",
             labeling=str(labeling),
         )
         ucd_eval = env.evaluate_ucd_precoder_current_receiver_average_b_chain(
@@ -983,6 +995,7 @@ def write_dataset_files(
 
     np.savez(
         dataset_path,
+        pipeline_schema=THRESHOLD_PIPELINE_SCHEMA,
         tokens=tokens,
         token_masks=token_masks,
         config_features=config_features,
@@ -1007,8 +1020,8 @@ def write_dataset_files(
                     sample.config_id,
                     f"{sample.threshold_db:.8g}",
                     sample.crossing_type,
-                    f"{float(np.min(sample.delta_rates)):.8g}",
-                    f"{float(np.max(sample.delta_rates)):.8g}",
+                    f"{float(np.nanmin(sample.delta_rates)):.8g}",
+                    f"{float(np.nanmax(sample.delta_rates)):.8g}",
                 ]
             )
 
@@ -1046,12 +1059,35 @@ def split_indices(num_samples: int, seed: int) -> tuple[np.ndarray, np.ndarray, 
     return indices[:train_end], indices[train_end:val_end], indices[val_end:]
 
 
-def standardize_tokens(tokens: np.ndarray, train_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    train_tokens = tokens[train_idx]
-    feature_mean = np.mean(train_tokens, axis=(0, 1), keepdims=True)
-    feature_std = np.std(train_tokens, axis=(0, 1), keepdims=True)
+def standardize_tokens(
+    tokens: np.ndarray,
+    token_masks: np.ndarray,
+    train_idx: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Standardize only real tokens; padded rows must not affect statistics.
+
+    The general threshold model supports mixed configurations with different
+    token counts.  Computing moments over the zero-padded rows silently leaks
+    the padding ratio into the feature normalization and makes the same
+    spectrum receive different normalized values depending on the batch mix.
+    """
+    token_array = np.asarray(tokens, dtype=np.float32)
+    mask_array = np.asarray(token_masks, dtype=bool)
+    if token_array.ndim != 3 or mask_array.shape != token_array.shape[:2]:
+        raise ValueError(
+            "tokens must be (N,T,F) and token_masks must be (N,T); got "
+            f"{token_array.shape} and {mask_array.shape}."
+        )
+    train_mask = mask_array[train_idx]
+    train_values = token_array[train_idx][train_mask]
+    if train_values.size == 0:
+        raise ValueError("Cannot standardize tokens without any valid training token.")
+    feature_mean = np.mean(train_values, axis=0, keepdims=True).reshape(1, 1, -1)
+    feature_std = np.std(train_values, axis=0, keepdims=True).reshape(1, 1, -1)
     feature_std = np.maximum(feature_std, 1e-6)
-    return (tokens - feature_mean) / feature_std, feature_mean.squeeze(), feature_std.squeeze()
+    normalized = (token_array - feature_mean) / feature_std
+    normalized = np.where(mask_array[..., None], normalized, 0.0).astype(np.float32)
+    return normalized, feature_mean.reshape(-1), feature_std.reshape(-1)
 
 
 def standardize_config_features(
@@ -1180,20 +1216,60 @@ def evaluate_threshold_predictions(
     ucd_rates: np.ndarray,
     snr_values_db: np.ndarray,
 ) -> dict[str, float]:
-    mae = float(np.mean(np.abs(thresholds_pred - thresholds_true)))
-    rmse = float(np.sqrt(np.mean((thresholds_pred - thresholds_true) ** 2)))
+    thresholds_true = np.asarray(thresholds_true, dtype=float)
+    thresholds_pred = np.asarray(thresholds_pred, dtype=float)
+    finite_thresholds = np.isfinite(thresholds_true) & np.isfinite(thresholds_pred)
+    if not np.any(finite_thresholds):
+        mae = rmse = p90_error = max_error = float("nan")
+    else:
+        abs_errors = np.abs(thresholds_pred[finite_thresholds] - thresholds_true[finite_thresholds])
+        mae = float(np.mean(abs_errors))
+        rmse = float(np.sqrt(np.mean(abs_errors**2)))
+        p90_error = float(np.percentile(abs_errors, 90.0))
+        max_error = float(np.max(abs_errors))
 
-    valid_mask = np.isfinite(svd_rates) & np.isfinite(ucd_rates)
+    svd_rates = np.asarray(svd_rates, dtype=float)
+    ucd_rates = np.asarray(ucd_rates, dtype=float)
+    if svd_rates.shape != ucd_rates.shape or svd_rates.ndim != 2:
+        raise ValueError(
+            "svd_rates and ucd_rates must have the same two-dimensional shape; "
+            f"got {svd_rates.shape} and {ucd_rates.shape}."
+        )
+    if thresholds_true.shape != (svd_rates.shape[0],) or thresholds_pred.shape != thresholds_true.shape:
+        raise ValueError(
+            "threshold arrays must have one value per rate row; "
+            f"got {thresholds_true.shape}, {thresholds_pred.shape}, rates={svd_rates.shape}."
+        )
+    snr_values_db = np.asarray(snr_values_db, dtype=float)
+    if snr_values_db.shape != (svd_rates.shape[1],):
+        raise ValueError(
+            "snr_values_db must match the rate-grid width; "
+            f"got {snr_values_db.shape} for rates={svd_rates.shape}."
+        )
+    valid_mask = (
+        np.isfinite(svd_rates)
+        & np.isfinite(ucd_rates)
+        & finite_thresholds[:, None]
+    )
     if not np.any(valid_mask):
         return {
             "threshold_mae_db": mae,
             "threshold_rmse_db": rmse,
+            "threshold_error_p90_db": p90_error,
+            "threshold_error_max_db": max_error,
             "selected_rate": float("nan"),
             "oracle_rate": float("nan"),
             "always_svd_rate": float("nan"),
             "always_ucd_rate": float("nan"),
             "regret_to_oracle": float("nan"),
+            "regret_p90": float("nan"),
+            "regret_max": float("nan"),
             "grid_decision_accuracy": float("nan"),
+            "grid_decision_error_rate": float("nan"),
+            "crossing_slope_mean_rate_per_db": float("nan"),
+            "local_branch_gap_mean": float("nan"),
+            "no_crossing_fraction": float("nan"),
+            "multiple_crossing_fraction": float("nan"),
         }
 
     snr_grid = np.asarray(snr_values_db, dtype=float)[None, :]
@@ -1204,25 +1280,56 @@ def evaluate_threshold_predictions(
     always_ucd_rate = float(np.nanmean(np.where(valid_mask, ucd_rates, np.nan)))
     selected_rate = float(np.nanmean(np.where(valid_mask, selected_rates, np.nan)))
     oracle_rate = float(np.nanmean(np.where(valid_mask, oracle_rates, np.nan)))
-    regret = float(np.nanmean(np.where(valid_mask, oracle_rates - selected_rates, np.nan)))
-    decision_accuracy = float(
-        np.nanmean(
-            np.where(
-                valid_mask,
-                choose_ucd_pred == (ucd_rates > svd_rates),
-                np.nan,
-            )
-        )
-    )
+    regret_values = np.asarray(oracle_rates - selected_rates, dtype=float)[valid_mask]
+    regret = float(np.mean(regret_values))
+    regret_p90 = float(np.percentile(regret_values, 90.0))
+    regret_max = float(np.max(regret_values))
+    decision_matches = choose_ucd_pred == (ucd_rates > svd_rates)
+    decision_accuracy = float(np.mean(decision_matches[valid_mask]))
+
+    # Curve-shape diagnostics: threshold labels are reliable only when the
+    # branch difference has an identifiable negative-to-positive transition.
+    delta = ucd_rates - svd_rates
+    crossing_slopes = []
+    local_gaps = []
+    no_crossing = 0
+    multiple_crossing = 0
+    for row_idx in range(delta.shape[0]):
+        if not finite_thresholds[row_idx]:
+            continue
+        row = delta[row_idx]
+        sign_changes = np.flatnonzero(row[:-1] * row[1:] <= 0.0)
+        neg_to_pos = np.flatnonzero((row[:-1] <= 0.0) & (row[1:] >= 0.0))
+        if sign_changes.size == 0:
+            no_crossing += 1
+            continue
+        if sign_changes.size > 1:
+            multiple_crossing += 1
+        idx = int(neg_to_pos[0] if neg_to_pos.size else sign_changes[0])
+        dx = max(float(snr_values_db[idx + 1] - snr_values_db[idx]), 1e-12)
+        crossing_slopes.append(abs(float(row[idx + 1] - row[idx])) / dx)
+        local_gaps.append(min(abs(float(row[idx])), abs(float(row[idx + 1]))))
+    label_count = max(int(np.count_nonzero(finite_thresholds)), 1)
+    crossing_slope_mean = float(np.mean(crossing_slopes)) if crossing_slopes else float("nan")
+    local_gap_mean = float(np.mean(local_gaps)) if local_gaps else float("nan")
     return {
         "threshold_mae_db": mae,
         "threshold_rmse_db": rmse,
+        "threshold_error_p90_db": p90_error,
+        "threshold_error_max_db": max_error,
         "selected_rate": selected_rate,
         "oracle_rate": oracle_rate,
         "always_svd_rate": always_svd_rate,
         "always_ucd_rate": always_ucd_rate,
         "regret_to_oracle": regret,
+        "regret_p90": regret_p90,
+        "regret_max": regret_max,
         "grid_decision_accuracy": decision_accuracy,
+        "grid_decision_error_rate": 1.0 - decision_accuracy,
+        "crossing_slope_mean_rate_per_db": crossing_slope_mean,
+        "local_branch_gap_mean": local_gap_mean,
+        "no_crossing_fraction": float(no_crossing / label_count),
+        "multiple_crossing_fraction": float(multiple_crossing / label_count),
     }
 
 
@@ -1231,9 +1338,10 @@ def train_threshold_model(
     snr_values_db: np.ndarray,
     args: argparse.Namespace,
 ) -> dict[str, float]:
+    seed_training(int(args.seed) + 17)
     tokens, token_masks, config_features, thresholds, svd_rates, ucd_rates = pack_sample_arrays(samples)
     train_idx, val_idx, test_idx = split_indices(len(samples), int(args.seed) + 17)
-    tokens_norm, feature_mean, feature_std = standardize_tokens(tokens, train_idx)
+    tokens_norm, feature_mean, feature_std = standardize_tokens(tokens, token_masks, train_idx)
     config_norm, config_mean, config_std = standardize_config_features(config_features, train_idx)
 
     target_mean = float(np.mean(thresholds[train_idx]))

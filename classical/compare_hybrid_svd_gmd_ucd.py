@@ -230,7 +230,7 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
         flush=True,
     )
     print("Comparison: SVD vs GMD vs UCD", flush=True)
-    print("Metric: SVD uses the current generic recursive chain; GMD/UCD use fixed design-side recursive chains", flush=True)
+    print("Metric: all modes use the same shared-sample design/propagation evaluator; receiver mode is parallel for SVD and THP for GMD/UCD", flush=True)
     print("", flush=True)
     print(" SNR(dB) | svd | gmd | ucd | gain_gmd_vs_svd | gain_ucd_vs_svd | gain_ucd_vs_gmd", flush=True)
     print("-------------------------------------------------------------------------------------", flush=True)
@@ -261,6 +261,12 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
         svd_leakage_sum = 0.0
         gmd_leakage_sum = 0.0
         ucd_leakage_sum = 0.0
+        svd_tri_sum = 0.0
+        gmd_tri_sum = 0.0
+        ucd_tri_sum = 0.0
+        svd_diag_cv_sum = 0.0
+        gmd_diag_cv_sum = 0.0
+        ucd_diag_cv_sum = 0.0
 
         for chan_idx, true_user_channels in enumerate(true_base_channels):
             if config.mode == "perfect":
@@ -301,44 +307,43 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
                 strategy="ucd",
             )
 
-            if config.mode == "perfect":
-                svd_eval = env.evaluate_precoder_current_receiver_average_parallel(
-                    user_channels=true_user_channels,
-                    f_rf=f_rf,
-                    f_bb=svd_chain.f_bb,
-                    snr_per_stream=snr_per_stream,
-                    bits_per_symbol=config.bits_per_symbol,
-                    sample_average=train_average,
-                    labeling=config.labeling,
-                )
-            else:
-                svd_eval = env.evaluate_precoder_current_receiver_average(
-                    user_channels=true_user_channels,
-                    f_rf=f_rf,
-                    f_bb=svd_chain.f_bb,
-                    snr_per_stream=snr_per_stream,
-                    bits_per_symbol=config.bits_per_symbol,
-                    sample_average=train_average,
-                    labeling=config.labeling,
-                )
-            gmd_eval = env.evaluate_precoder_current_receiver_average_thp(
-                user_channels=true_user_channels,
+            # Keep the estimated-channel receiver chain fixed under imperfect CSI.
+            # The true channel is used only for propagation, otherwise the
+            # comparison gives the SVD branch an oracle receive combiner.
+            svd_eval = env.evaluate_precoder_designed_chain_average(
+                design_user_channels=design_user_channels,
+                propagation_user_channels=true_user_channels,
                 f_rf=f_rf,
-                f_bb=gmd_chain.f_bb,
+                f_bb=svd_chain.f_bb,
+                q_chains=svd_chain.q_chains,
                 snr_per_stream=snr_per_stream,
                 bits_per_symbol=config.bits_per_symbol,
                 sample_average=train_average,
+                receiver_mode="parallel",
                 labeling=config.labeling,
             )
-            ucd_eval = env.evaluate_ucd_precoder_current_receiver_average_b_chain(
-                user_channels=true_user_channels,
+            gmd_eval = env.evaluate_precoder_designed_chain_average(
+                design_user_channels=design_user_channels,
+                propagation_user_channels=true_user_channels,
+                f_rf=f_rf,
+                f_bb=gmd_chain.f_bb,
+                q_chains=gmd_chain.q_chains,
+                snr_per_stream=snr_per_stream,
+                bits_per_symbol=config.bits_per_symbol,
+                sample_average=train_average,
+                receiver_mode="thp",
+                labeling=config.labeling,
+            )
+            ucd_eval = env.evaluate_precoder_designed_chain_average(
+                design_user_channels=design_user_channels,
+                propagation_user_channels=true_user_channels,
                 f_rf=f_rf,
                 f_bb=ucd_chain.f_bb,
                 q_chains=ucd_chain.q_chains,
-                r_chains=ucd_chain.r_chains,
                 snr_per_stream=snr_per_stream,
                 bits_per_symbol=config.bits_per_symbol,
                 sample_average=train_average,
+                receiver_mode="thp",
                 labeling=config.labeling,
             )
 
@@ -351,6 +356,12 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
             svd_leakage_sum += svd_eval.offdiag_to_desired
             gmd_leakage_sum += gmd_eval.offdiag_to_desired
             ucd_leakage_sum += ucd_eval.offdiag_to_desired
+            svd_tri_sum += float(np.mean(svd_chain.diagnostics.triangular_residual))
+            gmd_tri_sum += float(np.mean(gmd_chain.diagnostics.triangular_residual))
+            ucd_tri_sum += float(np.mean(ucd_chain.diagnostics.triangular_residual))
+            svd_diag_cv_sum += float(np.mean(svd_chain.diagnostics.diagonal_coefficient_of_variation))
+            gmd_diag_cv_sum += float(np.mean(gmd_chain.diagnostics.diagonal_coefficient_of_variation))
+            ucd_diag_cv_sum += float(np.mean(ucd_chain.diagnostics.diagonal_coefficient_of_variation))
             print(f"  channel {chan_idx + 1}/{config.num_channels} done at {snr_db:.1f} dB", flush=True)
 
         avg_svd = svd_sum / config.num_channels
@@ -362,6 +373,12 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
         avg_svd_leakage = svd_leakage_sum / config.num_channels
         avg_gmd_leakage = gmd_leakage_sum / config.num_channels
         avg_ucd_leakage = ucd_leakage_sum / config.num_channels
+        avg_svd_tri = svd_tri_sum / config.num_channels
+        avg_gmd_tri = gmd_tri_sum / config.num_channels
+        avg_ucd_tri = ucd_tri_sum / config.num_channels
+        avg_svd_diag_cv = svd_diag_cv_sum / config.num_channels
+        avg_gmd_diag_cv = gmd_diag_cv_sum / config.num_channels
+        avg_ucd_diag_cv = ucd_diag_cv_sum / config.num_channels
 
         curve_svd.append(avg_svd)
         curve_gmd.append(avg_gmd)
@@ -381,6 +398,12 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
                 "svd_leakage": avg_svd_leakage,
                 "gmd_leakage": avg_gmd_leakage,
                 "ucd_leakage": avg_ucd_leakage,
+                "svd_triangular_residual": avg_svd_tri,
+                "gmd_triangular_residual": avg_gmd_tri,
+                "ucd_triangular_residual": avg_ucd_tri,
+                "svd_diag_cv": avg_svd_diag_cv,
+                "gmd_diag_cv": avg_gmd_diag_cv,
+                "ucd_diag_cv": avg_ucd_diag_cv,
             }
         )
         print(

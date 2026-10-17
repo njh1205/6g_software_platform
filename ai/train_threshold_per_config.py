@@ -4,6 +4,7 @@ import argparse
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
+import random
 import sys
 
 import numpy as np
@@ -24,6 +25,17 @@ from learn_svd_ucd_threshold import (
     evaluate_threshold_predictions,
     load_threshold_samples,
 )
+from ai.threshold_pipeline_schema import THRESHOLD_PIPELINE_SCHEMA
+
+
+def seed_training(seed: int) -> None:
+    """Seed all training RNGs without forcing slow deterministic CUDA kernels."""
+    seed = int(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 @dataclass(frozen=True)
@@ -55,27 +67,15 @@ class SpectralAttentionThresholdRegressor(nn.Module):
         self.num_streams_per_user = int(num_streams_per_user)
         self.token_count = self.num_users * self.num_streams_per_user
 
-        user_ids = []
-        stream_ids = []
-        for user_idx in range(self.num_users):
-            for stream_idx in range(self.num_streams_per_user):
-                user_ids.append(user_idx)
-                stream_ids.append(stream_idx)
-        self.register_buffer("user_ids", torch.tensor(user_ids, dtype=torch.long), persistent=False)
-        self.register_buffer("stream_ids", torch.tensor(stream_ids, dtype=torch.long), persistent=False)
-
         self.token_projection = nn.Sequential(
             nn.Linear(token_dim, d_model),
             nn.GELU(),
-            nn.Dropout(dropout),
             nn.Linear(d_model, d_model),
         )
-        self.user_embedding = nn.Embedding(self.num_users, d_model)
-        self.stream_embedding = nn.Embedding(self.num_streams_per_user, d_model)
         self.attention = nn.MultiheadAttention(
             embed_dim=d_model,
             num_heads=num_heads,
-            dropout=dropout,
+            dropout=0.0,
             batch_first=True,
         )
         self.norm = nn.LayerNorm(d_model)
@@ -93,9 +93,7 @@ class SpectralAttentionThresholdRegressor(nn.Module):
                 "tokens must have shape (batch, num_users * num_streams_per_user, token_dim)."
             )
 
-        user_emb = self.user_embedding(self.user_ids).unsqueeze(0)
-        stream_emb = self.stream_embedding(self.stream_ids).unsqueeze(0)
-        embedded = self.token_projection(tokens) + user_emb + stream_emb
+        embedded = self.token_projection(tokens)
         attended, _ = self.attention(embedded, embedded, embedded, need_weights=False)
         hidden = self.norm(embedded + attended)
         pool_weight = torch.softmax(self.pool_score(hidden).squeeze(-1), dim=-1)
@@ -116,7 +114,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--huber-delta-db", type=float, default=1.0)
     parser.add_argument("--d-model", type=int, default=128)
     parser.add_argument("--num-heads", type=int, default=8)
-    parser.add_argument("--dropout", type=float, default=0.1)
+    parser.add_argument("--dropout", type=float, default=0.01)
     parser.add_argument("--seed", type=int, default=20260522)
     return parser.parse_args()
 
@@ -216,9 +214,11 @@ def train_one_config(
     samples: list[ThresholdSample],
     snr_values_db: np.ndarray,
     args: argparse.Namespace,
+    pipeline_schema: str,
 ) -> dict[str, float]:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    seed_training(int(args.seed) + 97 * int(config_id))
 
     config = config_from_features(samples[0].config_features)
     tokens = trim_group_tokens(samples)
@@ -326,6 +326,7 @@ def train_one_config(
     metrics_path = out_dir / f"config_{config_id}_metrics.json"
     torch.save(
         {
+            "pipeline_schema": str(pipeline_schema),
             "model_state_dict": model.state_dict(),
             "artifacts": asdict(artifacts),
             "config": asdict(config),
@@ -343,12 +344,37 @@ def train_one_config(
 
 def main() -> None:
     args = parse_args()
-    samples = load_threshold_samples(Path(args.dataset))
+    dataset_path = Path(args.dataset)
+    with np.load(dataset_path, allow_pickle=True) as dataset:
+        if "pipeline_schema" not in dataset.files:
+            raise ValueError(
+                f"Dataset is missing required 'pipeline_schema': {dataset_path}"
+            )
+        schema_array = np.asarray(dataset["pipeline_schema"])
+        if schema_array.size != 1:
+            raise ValueError(
+                "Dataset 'pipeline_schema' must contain exactly one string, "
+                f"got shape {schema_array.shape}: {dataset_path}"
+            )
+        schema_value = schema_array.reshape(()).item()
+        if isinstance(schema_value, bytes):
+            schema_value = schema_value.decode("utf-8")
+        if not isinstance(schema_value, str):
+            raise ValueError(
+                "Dataset 'pipeline_schema' must be a string, "
+                f"got {type(schema_value).__name__}: {dataset_path}"
+            )
+        if schema_value != THRESHOLD_PIPELINE_SCHEMA:
+            raise ValueError(
+                "Dataset pipeline schema mismatch: "
+                f"expected {THRESHOLD_PIPELINE_SCHEMA!r}, got {schema_value!r}: {dataset_path}"
+            )
+        pipeline_schema = schema_value
+        snr_values_db = np.asarray(dataset["snr_values_db"], dtype=float)
+
+    samples = load_threshold_samples(dataset_path)
     if not samples:
         raise ValueError(f"No samples loaded from dataset: {args.dataset}")
-
-    dataset = np.load(args.dataset, allow_pickle=True)
-    snr_values_db = np.asarray(dataset["snr_values_db"], dtype=float)
 
     grouped: dict[int, list[ThresholdSample]] = {}
     for sample in samples:
@@ -357,7 +383,13 @@ def main() -> None:
     all_metrics = {}
     for config_id in sorted(grouped):
         print(f"training config_id={config_id} with {len(grouped[config_id])} samples", flush=True)
-        all_metrics[f"config_{config_id}"] = train_one_config(config_id, grouped[config_id], snr_values_db, args)
+        all_metrics[f"config_{config_id}"] = train_one_config(
+            config_id,
+            grouped[config_id],
+            snr_values_db,
+            args,
+            pipeline_schema=pipeline_schema,
+        )
 
     summary_path = Path(args.out_dir) / "per_config_summary.json"
     with summary_path.open("w", encoding="utf-8") as handle:

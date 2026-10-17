@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from bicm_metrics import SampleBatch, generate_sample_batch
