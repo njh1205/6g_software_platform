@@ -1,0 +1,140 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{graphicx,amsmath,amssymb,amsthm,bm,booktabs,array,cite,xcolor}
+\graphicspath{{figures/}}
+\input{gen_numbers}
+\newtheorem{proposition}{Proposition}
+\newcommand{\Hk}{\mathbf H_k}
+\newcommand{\Frf}{\mathbf F}
+\newcommand{\Gk}{\bar{\mathbf G}_k}
+\title{A Training-Free Receiver-Aware Switching Threshold for Finite-Alphabet Multiuser Hybrid Precoding}
+\author{Anonymous Author(s)}
+\begin{document}\maketitle
+\begin{abstract}
+Finite-alphabet multiuser hybrid precoding switches between energy-concentrating SVD
+transmission at low SNR and equalized GMD/UCD transmission with Tomlinson--Harashima
+precoding at high SNR, so an adaptive transmitter must produce the
+\emph{channel-dependent} crossing point online.  This paper derives that crossing
+instead of learning it.  We model each branch as a bank of scalar bit-metric channels
+whose payload deficit is evaluated by an exact constellation quadrature---for the
+ordinary Gray constellation in the parallel branch and for the folded periodic
+constellation of the implemented THP receiver---and we derive the two constants that
+couple the branches: the THP folding-power penalty
+$\eta=1+(d-1)/[d(M-1)]$ and the folded-to-finite deficit coefficient ratio
+$L/(L-1)$, whose per-neighbour value $\pi/\ln2$ follows from a Beta-function
+identity.  Balancing the two high-SNR asymptotes gives a closed-form threshold in the
+reduced-channel spectrum, which also supplies the bracket for five safeguarded Newton
+steps on the exact equation.  On held-out CDL-A groups with a shared phase-extraction
+RF front end and full receive-space block diagonalization, the model reproduces the
+physical receiver rate to $\RateModelSvdMax$ bit/s/Hz (SVD) and reproduces the
+crossing to $\BrentMaeMain$ dB at $(M,d,K)=(64,4,8)$, $\TauMA$ dB configuration at
+$M=16$, $\TauML$ dB at $M=256$, and to $\BrentMaeGmd$ dB for the GMD branch, with the
+same code and the same constants in every case.  Against a sixteenfold larger
+Monte-Carlo reference the threshold error falls to $\HighMcBrent$ dB, i.e.\ to the
+resolution of the reference itself.  A frozen width-$32$ spectral attention expert is
+comparable at its training configuration ($\ArchNnMae$ dB) but degrades to
+$\NnTransferA$--$\NnTransferB$ dB when only the modulation order changes and is
+structurally inapplicable when $Kd$ changes; a frozen two-parameter regression
+degrades to $\OlsTransferA$--$\OlsTransferB$ dB.  Measured on one pinned core, the
+closed form takes $\ClosedFormUs\,\mu$s and the deployed predictor $\FastMs$ ms,
+against $\AIThirtyTwoMs$ ms for the expert, $\FrontMs$ ms for the shared front end
+and $\MCSec$ s for receiver-faithful bisection, with $\TableBuildS$ s of offline
+quadrature instead of $\LabelCoreHours$ core-hours of labels plus training.  Where the
+two branches become degenerate ($d=2$) the crossing is ill-conditioned; we report the
+local slope with every threshold error, because a multi-dB error there costs
+$\RegretDTwo$ bit/s/Hz of regret.
+\end{abstract}
+\begin{IEEEkeywords}
+Hybrid precoding, multiuser MIMO, BICM, GMD, UCD, Tomlinson--Harashima precoding,
+finite-alphabet capacity, threshold inference, complexity.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Finite-alphabet BICM transmission \cite{Caire1998BICM,Martinez2009BICM} changes the
+preferred decomposition of a reduced MIMO channel with SNR.  Parallel SVD
+transmission concentrates energy on the strong subchannels and wins at low SNR, while
+geometric-mean or uniformly channel-diagonalizing decompositions with
+Tomlinson--Harashima precoding \cite{Jiang2005GMD,Jiang2005UCD} protect the weakest
+stream and win once the constellation is nearly resolved.  Recent MIMO-BICM
+transceiver design formulates this through output-SNR optimization and
+modulation-dependent bounds \cite{Yang2025MARTBICM}.  In a hybrid transmitter with a
+shared RF network the two decompositions share the same analog stage and differ only
+in the digital chain, so the decision is cheap to \emph{execute}---and expensive to
+\emph{make}, because the crossing point is a property of the current channel, of the
+modulation order and of the receiver's bit metric.
+
+Two ways to obtain it online are common.  Searching for it by repeatedly running the
+receiver is exact in principle but costs seconds per channel
+(Table~\ref{tab:bench}).  Learning it from offline labels is fast at inference, and
+we have measured such a selector elsewhere in this project, but it is tied to the
+configuration that generated its labels.  This paper takes a third route: the crossing
+is the root of an equation whose terms are properties of the constellation and of the
+reduced channel, both of which are available in closed form or by a one-off
+quadrature.  Nothing is fitted to rate data.
+
+The contributions are:
+\begin{itemize}\setlength\itemsep{2pt}
+\item An exact per-stream deficit model of both branches of the implemented chain
+  (Section~\ref{sec:model}): the parallel branch as a bank of ordinary Gray-QAM
+  bit-metric channels and the THP branch as a bank of \emph{folded} channels matched
+  to the periodic-replica receiver, with the waveform-power coupling derived rather
+  than assumed (Lemma~3) and validated against the chain's own power measurement at
+  four $(M,d)$ settings.
+\item A derivation of the folded-to-finite deficit coefficient ratio $L/(L-1)$ from
+  the exact high-SNR asymptotics of the bit-metric loss, including the per-neighbour
+  constant $\pi/\ln2$ (Lemma~4).  This replaces a counting heuristic and explains the
+  residual bias of the nearest-neighbour $Q$ proxy.
+\item A closed-form switching threshold in the reduced spectrum plus its scaling laws
+  (Theorem~1, Corollary~1), and a deployed predictor that uses the closed form as the
+  bracket of five safeguarded Newton steps on the exact equation.
+\item A transfer study over $M\in\{16,64,256\}$, $d\in\{2,4\}$ and $K\in\{4,8\}$ with
+  no refitting, against frozen learned selectors, with an explicit conditioning
+  analysis that reports threshold error and rate regret together
+  (Section~\ref{sec:exp}).
+\end{itemize}
+
+The negative results are part of the claim.  The closed form alone is a scaling law,
+not a deployment rule ($\CfMaeA$--$\CfMaeB$ dB).  The $Q$ proxy is structurally
+correct and quantitatively biased.  At $d=2$ the crossing is ill-conditioned and a
+dB metric is misleading.  And at perfect CSI the learned expert cannot beat the
+analytical predictor, because the labels it is trained on are noisier than the model.
+
+\input{sections/system}
+\input{sections/model}
+\input{sections/threshold}
+\input{sections/comparator}
+\input{sections/experiments}
+
+\begin{figure*}[t]\centering\includegraphics[width=\linewidth]{analytic_model.pdf}
+\caption{Left: modelled versus simulated payload rate of both branches for one
+held-out CDL-A group, reference configuration; the crossing of the two modelled curves
+is the predicted threshold. Centre: threshold-error CDF of the deployed predictor over
+all five configurations (100 held-out groups each, no refitting). Right: measured
+crossing versus modulation order together with the leading $10\log_{10}(M-1)$ law of
+Corollary~1; the exact-deficit root tracks the measurement while the leading law alone
+drifts by $1.3$--$2.8$ dB.}
+\label{fig:model}\end{figure*}
+\begin{figure*}[t]\centering\includegraphics[width=\linewidth]{latency_accuracy.pdf}
+\caption{Measured batch-one selector latency and held-out threshold-error CDF of the
+learned-selector study, on the same front end and the same channels.  Retained so that
+the analytical rules of Table~\ref{tab:bench} are compared with measured
+receiver-search and expert latencies rather than with estimates.}
+\label{fig:latency}\end{figure*}
+
+\section{Conclusion}
+The SVD/THP switching threshold of a finite-alphabet multiuser hybrid transmitter is
+computable, not learnable, at perfect CSI: an exact folded-versus-finite deficit
+balance with two derived constants reproduces the physical receiver's crossing to
+$\BrentMaeMain$ dB in the reference configuration, to $\HighMcBrent$ dB against a
+sixteenfold Monte-Carlo reference, and to $\TransferBest$--$\TransferWorst$ dB across
+modulation orders, stream counts and user counts with no refitting, at
+$\FastMs$ ms per channel and $\TableBuildS$ s of offline quadrature.  A learned
+selector remains the right tool when the model's assumptions fail---miscalibrated
+LLR scaling, a different modulo radius, or estimation error that the reduced spectrum
+does not capture---and the natural combination is then analytical-plus-residual
+rather than end-to-end: the analytical root has a $\BrentMaeMain$ dB error budget to
+spend, and a residual regressor only has to model what the deficit balance misses.
+Extending the deficit tables to calibrated imperfect-CSI metrics and to time-varying
+reduced spectra is the immediate next step.
+
+\bibliographystyle{IEEEtran}\bibliography{refs}
+\end{document}

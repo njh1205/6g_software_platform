@@ -1,0 +1,81 @@
+\section{Comparator Rules and Online Cost}
+\label{sec:comparator}
+\subsection{The three comparator families}
+\textbf{(a) Receiver-faithful bisection.} Bracket $[a,b]$ with
+$\Delta(a)<0<\Delta(b)$ and bisect, evaluating \emph{both physical receivers} at
+every midpoint with paired symbols and noise so that fresh Monte-Carlo noise does not
+move the objective.  RF, BD, whitening and spectral factors are cached across calls,
+so the baseline is not charged for rebuilding the front end.  This is the accuracy
+reference and the latency worst case.
+
+\textbf{(b) Nearest-neighbour $Q$ proxy.} With $\delta_M^2=6/(M-1)$,
+\begin{align}
+ D_Q(s)&=\sum_{k,i}Q\!\left(\sqrt{\delta_M^2\rho\lambda_{k,i}/2}\right)
+ -\frac{dL}{L-1}\sum_kQ\!\left(\sqrt{\delta_M^2\tilde u_k/2}\right),
+ \label{eq:qproxy}
+\end{align}
+bisected in $s$.  Its structure is the high-SNR limit of the model of
+Section~\ref{sec:model} with $D^{\rm fin}_M,D^{\rm mod}_M$ replaced by a single
+$Q$-term and the exact coefficient ratio replaced by the neighbour count.  It is
+retained because it is the natural cheap rule and because its failure mode is
+instructive: the constants are right, the operating point is not.
+
+\textbf{(c) Learned selectors.} A two-parameter log-energy regression
+$\hat\tau=a-b\cdot10\log_{10}\bar\lambda$, and the spectral attention expert: $T$
+tokens $\mathbf t_{k,i}=[\log\sigma_{k,i},\ \log\sigma_{k,i}-\tfrac1d\sum_j\log\sigma_{k,j},\
+\sigma_{k,i}^2/\sum_j\sigma_{k,j}^2]$, projected to width $h$, one multi-head
+self-attention block with residual normalization, attention pooling and a regression
+head.  Training uses interpolated SVD--UCD crossings of the $600$ training groups
+with a Smooth-$L_1$ loss; the validation split selects the checkpoint; the test split
+is never used for fitting or early stopping.  Both learned rules are configuration
+specific by construction: the regression's coefficients are properties of one
+$(M,d,K)$, and the expert's token count is fixed at $Kd$.
+
+\subsection{Cost accounting}
+\textbf{Proposition 2 (search and inference costs).} \emph{Reducing a bracket of
+width $W$ to $\epsilon$ costs $C_{\rm FE}+(\lceil\log_2(W/\epsilon)\rceil+2)C_\Delta$
+for bisection, where one receiver comparison is
+$C_\Delta=C_{\rm digital}+C_{\rm propagation}+O(BNTmM[1+(2J+1)^2])$ for $B$ repeats,
+$N$ symbols, replica radius $J$.  The expert costs
+$C_{\rm FE}+O(Tph+Th^2+T^2h)$ with $p$ token features.  The analytical predictor
+costs $C_{\rm FE}+O(n_{\rm it}T)$ table interpolations plus one offline
+$O(mL^2)$-point quadrature per modulation order, where $n_{\rm it}$ is a fixed
+iteration count independent of any tolerance.}
+\emph{Proof:} bisection halves the bracket; the demapping term counts $T$ streams,
+$m$ bits, $M$ constellation points and $(2J+1)^2$ replicas; token projection,
+attention projections and the head give the width terms, and query--key and
+attention--value products give $O(T^2h)$.  For \eqref{eq:phi} each evaluation touches
+$T$ parallel-branch and $K$ THP-branch table entries, and $n_{\rm it}=5$ suffices
+because the closed form already brackets the root.\hfill$\square$
+
+The three costs scale differently with the system size that matters in practice.
+Bisection grows with the receiver cost $C_\Delta$, i.e.\ with $TMmM(2J+1)^2$
+\emph{per iteration}.  The expert grows as $T^2h$.  The analytical predictor grows as
+$T$ per iteration with a fixed iteration count, and its offline table depends on the
+modulation only.  Wall-clock numbers at $T=32$ are in Table~\ref{tab:bench}; the
+ordering there is not a universal claim, and at larger $T$ the $T^2h$ term is what
+grows.
+
+\textbf{Proposition 3 (finite-sample root resolution).} \emph{If
+$\sup_s|\widehat\Delta(s)-\Delta(s)|\le\eta_R$ for the Monte-Carlo objective and
+bisection returns the midpoint of an $\epsilon$-bracket, then
+$|\widetilde\tau-\tau|\le\epsilon/2+\eta_R/c$.}  Reducing $\epsilon$ below the
+stochastic term therefore buys nothing; the paper's reference crossings are quoted
+together with their own Monte-Carlo budget for this reason, and the sixteenfold
+repetition in Section~\ref{sec:exp} separates model error from reference noise.
+
+\textbf{Proposition 4 (decision regret).} \emph{With a single crossing and
+$|\Delta(s)|\le L_\Delta|s-\tau|$ between $\tau$ and $\hat\tau$, an operating-SNR
+density bounded by $p_{\max}$ gives
+$\mathcal R(\hat\tau)\le\tfrac12p_{\max}L_\Delta(\hat\tau-\tau)^2$.}  For a discrete
+grid the applicable form is $\mathcal R\le\sum_{j\in\mathcal I}w_jL_\Delta|s_j-\tau|$
+over the misselected points $\mathcal I$; the measured grid regret is reported
+instead of substituting a median slope into the continuous bound.  Propositions~1 and
+4 are the two halves of the same statement, and they disagree in exactly the
+interesting case: at $d=2$, $c=L_\Delta\to0$, so a large dB error and a negligible
+regret coexist.
+
+Offline cost is accounted separately.  For the learned rules it is the label sweep
+plus training; for the analytical rule it is one constellation quadrature per
+modulation order, with no channels and no labels.  Neither is amortized against
+online latency in this paper; both are reported.

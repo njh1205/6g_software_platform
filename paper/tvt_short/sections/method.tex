@@ -1,0 +1,124 @@
+\section{Receiver-Aware Threshold Inference}
+We consider $K$ users, $d$ streams per user, $N_t$ transmit antennas and $N_{\rm RF}$ shared RF chains. Let $T=Kd$, $\gamma$ denote total transmit SNR, and $\rho=\gamma/T$. The phase-extraction RF matrix $\mathbf F$ and BD bases $\mathbf N_k$ are computed from the available channel estimates. With the transmit-power metric $\mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k$, the power-whitened channel is
+\begin{equation}
+ \mathbf G_k=\widehat{\mathbf H}_k\mathbf F\mathbf N_k\mathbf C_k^{-1/2}.
+\end{equation}
+Its dominant singular values are $\sigma_{k,i}$. The two branches are parallel SVD and MMSE-UCD with data-domain THP, with identical per-user waveform budgets. Neither branch nor the RF network is changed by the proposed selector. Our output is a scalar switching threshold, not a precoding matrix.
+
+For a fixed observation/design channel, define the expected bit-metric rate difference in dB $s=10\log_{10}\gamma$ as
+\begin{equation}
+ \Delta(s;\widehat{\mathcal H})=R_{\rm UCD}(s;\widehat{\mathcal H})-R_{\rm SVD}(s;\widehat{\mathcal H}).
+\end{equation}
+The online policy chooses UCD when $s\ge\widehat\tau$, and SVD otherwise. In an imperfect-CSI implementation the expected rate must marginalize the estimation error or employ independently calibrated receiver metrics; it must not use the unknown physical channel at inference. The present latency experiment isolates perfect CSI so that direct receiver evaluation and learned inference receive exactly the same information.
+
+\subsection{Numerical baseline}
+Given a bracket $[a,b]$ with $\Delta(a)<0<\Delta(b)$, bisection repeatedly evaluates both receiver chains at the midpoint. Symbols and noise are held fixed across the candidate SNRs in one search, preventing fresh Monte Carlo noise from changing the objective at each iteration. Failure to establish the bracket is returned as a distinct status, not silently converted to a threshold. A single upward crossing within the bracket is the operating assumption; continuity and endpoint signs alone do not establish a unique or globally optimal single threshold.
+
+The receiver objective uses the actual Gray-labelled constellation and THP replica metric. With $L_b=\log(q_b(1|y)/q_b(0|y))$, the fixed-scale payload metric is
+\begin{equation}
+ R=\sum_k\left[dm-\frac{1}{N}\sum_{n,i,b}
+ \log_2\big(1+e^{-(2c_{n,i,b}-1)L_{n,i,b}}\big)\right]_+.
+\end{equation}
+The physical channel, modulo operation, post-combiner covariance and waveform-power calibration are retained. We cache RF, BD, whitening, and reduced SVD factors in the numerical baseline. Thus the baseline is not penalized for rebuilding the same front end at every midpoint.
+
+\subsection{One-pass spectral expert}
+We retain the existing spectral-attention architecture. Each stream supplies
+\begin{equation}
+ \mathbf t_{k,i}=\left[\log\sigma_{k,i},\;
+ \log\sigma_{k,i}-\frac1d\sum_j\log\sigma_{k,j},\;
+ \frac{\sigma_{k,i}^2}{\sum_j\sigma_{k,j}^2}\right].
+\end{equation}
+The $T$ tokens are projected to width $h$, passed through one multihead self-attention block with residual layer normalization, attention-pooled, and mapped to $\widehat\tau$ by a small regression head. Only training-channel statistics normalize inputs and targets. MAC configuration metadata selects a cached expert; the constant-time index lookup does not make the neural computation constant in $T$ or $h$.
+
+Training uses offline threshold labels with a Smooth-$L_1$ loss; validation selects the checkpoint. Deployment uses one forward pass and no online rate evaluations. In the present study, labels are linearly interpolated SVD--UCD crossings of the existing independent-channel 2.5-dB grid. They are not claimed to be exact population roots. Independent-symbol receiver searches assess this label-resolution limitation.
+
+\subsection{Analytical search comparator}
+To distinguish avoiding expensive receiver evaluation from merely avoiding iteration, we also bisect a cheap nearest-neighbour proxy. Let $M=2^m$, $L=\sqrt M$, $\delta_M^2=6/(M-1)$, and
+\begin{equation}
+ \widetilde u_k=\frac{\exp\!\left(\frac1d\sum_i\log(1+\rho\sigma_{k,i}^2)\right)-1}{\eta},\quad
+ \eta=1+\frac{d-1}{d(M-1)}.
+\end{equation}
+Here $\widetilde u_k$ uses the ideal MMSE-feedback equal-SINR approximation. The factor $\eta$ approximates the THP power increase by uniform modulo outputs on $d-1$ streams and an unchanged last stream. A Gray square-QAM modulo boundary adds a nearest opposite-bit neighbour, motivating
+\begin{align}
+ D_Q(s)&=\sum_{k,i}Q\!\left(\sqrt{\delta_M^2\rho\sigma_{k,i}^2/2}\right)\nonumber\\
+ &\quad-\frac{dL}{L-1}\sum_kQ\!\left(\sqrt{\delta_M^2\widetilde u_k/2}\right).
+\end{align}
+We solve $D_Q(s)=0$ without fitting its constants to payload rates. This is a modulation-aware approximation, not an exact expression for the implemented UCD receiver. A fixed training-set cut and a two-parameter log-energy regression are also retained: they quantify the benefit of adaptive inference beyond a constant cut.
+
+\subsection{Transfer to the RF--BD channel and threshold error}
+The output-SINR methodology of Yang et al.\ \cite{Yang2025MARTBICM}
+applies to the whitened reduced channel as follows.
+
+\textbf{Lemma 1 (power-preserving reduction).}
+For fixed perfect-CSI RF/BD factors, let
+$\mathbf B_k=\mathbf N_k\mathbf C_k^{-1/2}\mathbf P_k$,
+$\mathbf C_k\succ0$. Then
+\begin{equation}
+ \|\mathbf F\mathbf B_k\|_F^2=\|\mathbf P_k\|_F^2,\qquad
+ \mathbf H_j\mathbf F\mathbf B_k=\mathbf0\ (j\ne k).
+\end{equation}
+\emph{Proof:} The first equality follows by inserting
+$\mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k$
+inside the trace. The second follows from the BD null-space condition.
+Hence each user's reference design is an ordinary MIMO problem on
+$\mathbf G_k$ with the same nominal power budget.\hfill$\square$
+
+\textbf{Lemma 2 (ideal MMSE-feedback equal SINR).}
+Let $\mathbf A_k=\mathbf G_k\mathbf V_{k,d}$, with squared singular values
+$\lambda_{k,i}=\sigma_{k,i}^2$. For a unitary right rotation and ideal
+MMSE feedback, the output SINRs obey
+\begin{equation}
+ \prod_i(1+u_{k,i})=\det(\mathbf I+\rho\mathbf A_k^H\mathbf A_k).
+ \label{eq:product-transfer}
+\end{equation}
+Equal diagonalization of the augmented channel therefore gives
+\begin{equation}
+ u_{k,\mathrm{eq}}=\left[\prod_i(1+\rho\lambda_{k,i})\right]^{1/d}-1.
+ \label{eq:equal-output-proof}
+\end{equation}
+\emph{Proof:} QR-factorize the rotated augmented matrix
+$[\sqrt\rho\mathbf A_k;\mathbf I_d]\boldsymbol\Omega_k
+=\mathbf Q_k\mathbf R_k$. Its Gram determinant equals both
+$\prod_i|R_{k,ii}|^2$ and $\prod_i(1+\rho\lambda_{k,i})$.
+The ideal MMSE-feedback SINR is $u_{k,i}=|R_{k,ii}|^2-1$
+\cite{Jiang2005UCD,Yang2025MARTBICM}; equal augmented diagonals give
+\eqref{eq:equal-output-proof}. This transfers the output-SINR reference,
+not a matched-GMI identity for the implemented data-domain THP.\hfill$\square$
+
+The $Q$-form comparator is distinct from Yang's logistic lower-bound
+objective. Its ordinary-QAM justification is the high-SNR BICM deficit
+asymptotic \cite{Alvarado2014HighSNR}; cyclic Gray boundary counting gives
+the modulo factor $L/(L-1)$. The details, including the power approximation
+$\eta$ and the origin of Yang's two-stream constant, are given in the
+accompanying proof note. Neither construction makes the finite-SNR
+implemented rate a function of SINR alone.
+
+\textbf{Proposition 1 (analytical-root transfer).}
+Let $\widetilde\Delta$ be a rate-difference surrogate with root
+$\widetilde\tau$ in an interval $\mathcal I$. Suppose the implemented
+rate difference has a root $\tau\in\mathcal I$,
+$\Delta'(s)\ge c>0$ on $\mathcal I$, and
+\begin{equation}
+ \sup_{s\in\mathcal I}|\Delta(s)-\widetilde\Delta(s)|\le E_R.
+ \label{eq:model-error}
+\end{equation}
+Then
+\begin{equation}
+ |\widetilde\tau-\tau|\le E_R/c.\label{eq:transfer-error}
+\end{equation}
+\emph{Proof:} At $\widetilde\tau$, $\widetilde\Delta=0$, hence
+$|\Delta(\widetilde\tau)|\le E_R$. The mean value theorem between
+$\widetilde\tau$ and $\tau$ gives
+$|\Delta(\widetilde\tau)|\ge c|\widetilde\tau-\tau|$.
+If, additionally, $\widetilde\Delta(a)<-E_R$ and
+$\widetilde\Delta(b)>E_R$, continuity and strict increase establish the
+existence and uniqueness of the implemented root on $[a,b]$.\hfill$\square$
+
+For a surrogate root found to bracket width $\epsilon$ and a residual
+predictor with $|f_\theta-(\tau-\widetilde\tau)|\le e_\theta$,
+$\widehat\tau=\widetilde\tau_\epsilon+f_\theta$ satisfies
+$|\widehat\tau-\tau|\le\epsilon/2+e_\theta$.
+This is a possible analytical-plus-learned extension. The experiments in
+this paper train a direct threshold regressor, not this residual predictor.
+No global single-crossing claim or empirical finite-interval bound follows
+solely from a high-SNR asymptotic.

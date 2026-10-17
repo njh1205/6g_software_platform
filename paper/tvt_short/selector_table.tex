@@ -1,0 +1,14 @@
+\begin{tabular}{lrrrrr}
+\toprule
+Selector & ms & MAE dB & regret & params & training data \\
+\midrule
+Fixed cut (22.5 dB) & 0.001 & 2.412 & 0.05200 & 0 & 600 channels \\
+Log-energy regression & 0.018 & 0.127 & 0.00172 & 2 & 600 channels \\
+$Q$-proxy bisection & 0.136 & 0.372 & 0.00737 & 0 & none \\
+Closed form \eqref{eq:closedform} & 0.015 & 1.857 & 0.16189 & 0 & none \\
+\textbf{Closed form + 5 Newton} & 0.257 & \textbf{0.0683} & \textbf{0.00033} & 0 & none \\
+Attention $h=32$ & 0.163 & 0.079 & 0.00079 & 6{,}594 & 600 channels + 10 s \\
+Attention $h=128$ & 0.222 & 0.074 & 0.00068 & 100{,}098 & 600 channels + 27 s \\
+Receiver bisection (0.1 dB) & 7383 & -- & -- & 0 & none \\
+\bottomrule
+\end{tabular}

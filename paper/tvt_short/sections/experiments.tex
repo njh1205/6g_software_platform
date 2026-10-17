@@ -1,0 +1,112 @@
+\section{Experiments}
+\label{sec:exp}
+\textbf{Protocol.} Pinned Sionna~1.1.0 CDL-A snapshots on CPU, $3.5$~GHz, $30$~ns
+delay spread, zero Doppler, one zero-frequency bin, per-link normalization, uplink
+array convention ($N_t$ at the user terminal), $1000$ joint channel groups with
+disjoint $600/200/200$ splits \cite{Hoydis2022Sionna}.  Reference configuration
+$(K,N_t,N_r,N_{\rm RF},d)=(8,128,4,32,4)$ with 64-QAM; the transfer study repeats
+the identical pipeline at $M=16$, $M=256$, $d=2$ and $K=4$.  Perfect CSI, shared
+phase-extraction RF and full receive-space BD; the SVD, GMD-THP and UCD-THP chains,
+the modulo receiver and the waveform-power calibration are the unchanged repository
+implementations.  Payload rate is the paired bit-metric GMI of
+Section~\ref{sec:model} with $256$ symbols $\times2$ repeats, and a
+$1024\times4$-symbol repetition on $40$ channels for the Monte-Carlo noise floor.
+The reference threshold is the linear interpolation of the simulated rate
+difference on a $1.25$-dB grid that brackets the prediction
+($\pm6.25$~dB); all $100$ channels of every configuration except two at $d=2$ have
+a unique upward crossing inside the grid.  Timing uses one pinned Xeon core,
+single-thread BLAS, warm medians, and excludes the offline table build.
+
+\subsection{What transfers and what does not}
+Table~\ref{tab:transfer} is the central result.  The training-free predictor is the
+same code, the same tables and the same derived constants in every row: nothing is
+refitted, re-centred or retrained when $M$, $d$ or $K$ changes.  Its MAE stays in
+$\TransferBest$--$\TransferWorst$ dB for the four well-conditioned configurations
+and its policy regret stays below $\TransferRegret$ bit/s/Hz.  The two learned rules
+are frozen at their training configuration $(M,d,K)=(64,4,8)$: the two-parameter
+log-energy regression degrades to $\OlsTransferA$--$\OlsTransferB$ dB at $M=16$ and
+$M=256$ ($\OlsTransferRegret$ bit/s/Hz regret, worse than always transmitting SVD
+over the grid), and the width-$32$ attention expert degrades to $\NnTransferA$ and
+$\NnTransferB$ dB, i.e.\ it simply reports the threshold of the configuration it was
+trained on.  At $d=2$ and $K=4$ both learned rules are structurally inapplicable,
+because the expert's token count is fixed at $Kd=32$ and the regression's feature is
+a per-configuration energy scale; the analytical predictor needs no change because
+its inputs are physical ($\lambda_{k,i}$, $M$, $d$, $K$).
+
+\begin{table*}[t]
+\centering\caption{Threshold error and policy regret per configuration, UCD-THP branch, $100$ held-out CDL-A groups each.
+``Closed form'' is \eqref{eq:closedform} alone; ``deployed'' is the closed form plus five safeguarded Newton steps on the exact
+deficit equation \eqref{eq:phi}. Learned rules are frozen at $(M,d,K)=(64,4,8)$ and are marked n/a when their input dimension does not exist.
+Regret is $\mathrm{mean}_{\rm grid}[\max(R_{\rm SVD},R_{\rm THP})-R_{\rm selected}]$ in bit/s/Hz.}
+\label{tab:transfer}
+\input{transfer_table}
+\end{table*}
+
+The same table shows why the earlier nearest-neighbour $Q$ proxy was biased.
+Its structural constant $L/(L-1)$ is correct (Lemma~2), but it evaluates the
+deficit at $t\approx1.5$--$4$ with an asymptotic coefficient that is only reached
+for $t\gg1$; the resulting $-\QProxyBias$ dB bias is almost pure offset
+(scatter $\QProxyScatter$ dB) and does not shrink with more Monte Carlo.  Replacing
+the asymptote by the exact deficit removes the bias
+($\BrentBiasMain$ dB at the reference configuration) and reduces the MAE by
+$\QProxyImprovement\times$.
+
+\subsection{The learned expert at its own configuration}
+On the reference configuration the frozen width-$32$ expert reaches
+$\NnInDist$ dB MAE against the same $1.25$-dB reference, and the deployed
+analytical predictor reaches $\BrentMaeMain$ dB.  Against the archived
+$200$-channel, $2.5$-dB test set used for the latency study the ordering is the
+same: $\ArchNnMae$ dB for the expert versus $\ArchBrentMae$ dB for the analytical
+predictor, with regrets $\ArchNnRegret$ and $\ArchBrentRegret$ bit/s/Hz against a
+$\ArchCeiling$ bit/s/Hz ceiling.  The analytical predictor is therefore not merely
+``comparable''; it is at the resolution of the labels themselves.  Two
+measurements establish this.  First, the median model-plus-reference rate error at
+the predicted threshold is $\ERMain$ bit/s/Hz and the median local slope is
+$\SlopeMain$ bit/s/Hz per dB, so Proposition~5 predicts $\ERcMain$ dB, which is the
+measured MAE.  Second, when the reference Monte Carlo is increased sixteenfold
+($1024\times4$ symbols, $40$ channels), the analytical MAE falls from
+$\BrentMaeMain$ to $\HighMcBrent$ dB while the expert, whose labels are the coarse
+crossings, stays at $\HighMcNn$ dB (archived independent-Monte-Carlo check).  A
+regressor cannot be more accurate than its labels; the deficit model has no labels.
+
+\subsection{Latency, memory and offline cost}
+Table~\ref{tab:bench} reports matched batch-one measurements on one pinned core.
+The closed form alone takes $\ClosedFormUs\ \mu$s.  The deployed predictor takes
+$\FastMs$ ms, against $\AIThirtyTwoMs$ ms for the width-$32$ expert and
+$\MCSec$ s for a receiver-faithful $0.1$-dB bisection; the shared RF/BD front end,
+which every rule needs, is $\FrontMs$ ms.  In arithmetic rather than wall clock the
+gap is wider: the expert performs $\NnMacs$ multiply--accumulates per forward pass,
+whereas five Newton steps perform $\NewtonLookups$ table interpolations over
+$Kd+K$ streams, i.e.\ about $\AnalyticFlops$ floating-point operations, and the cost
+grows linearly in $T$ instead of as $Th^2+T^2h$.  The offline cost of the analytical
+predictor is $\TableBuildS$ s of constellation quadrature per modulation order, with
+no channels, no labels and no gradient steps, versus $\TrainS$ s of training plus the
+label sweep for the expert.  Both selectors are an order of magnitude cheaper than the
+front end they follow; the decision between them is about data availability and
+configuration transfer, not about $100\ \mu$s.
+
+\begin{table}[t]
+\centering\caption{Matched batch-one cost on one pinned Xeon core, reference
+configuration. MAE/regret: archived $200$-channel test set, UCD branch, $2.5$-dB
+reference grid. The shared $\FrontMs$-ms front end is excluded.}
+\label{tab:bench}\footnotesize
+\input{selector_table}
+\end{table}
+
+\subsection{Branch choice and honest limits}
+At the reference configuration GMD-THP and UCD-THP differ by
+$\BranchGapPeak$ bit/s/Hz at their best SNR and by less than $0.01$ bit/s/Hz above
+$27.5$~dB, but GMD-THP leaves the strictly triangular residual exactly zero
+($\TriGmd$) while the UCD chain carries $\TriUcd$ at the crossing.  The predictor
+handles both by changing only $\tilde g_k$; its MAE is $\BrentMaeGmd$ dB for GMD and
+$\BrentMaeMain$ dB for UCD.  Two limits are reported rather than smoothed over.
+(i) At $d=2$ the two branches converge to the same ceiling and the crossing is
+ill-conditioned: the median slope is $\SlopeDTwo$ bit/s/Hz per dB and the strongest
+channels reach $\SlopeDTwoPten$, so a $0.03$ bit/s/Hz model error becomes a multi-dB
+threshold error (max $\DtwoMax$ dB) even though the regret stays at $\RegretDTwo$
+bit/s/Hz, the lowest of all configurations.  A dB-only metric would rank this
+configuration as the worst and the rate metric ranks it as the best; both are given.
+(ii) The model assumes the folded receiver's replica radius, the matched bit metric
+and the waveform calibration of the implemented chain.  A receiver with a different
+LLR scaling or a different modulo radius changes $D^{\rm mod}_M$ and must be
+re-tabulated; this is a one-off offline quadrature, not a refit, but it is not free.

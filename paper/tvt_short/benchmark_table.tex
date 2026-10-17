@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering\caption{Measured selector performance. NN and proxy latencies are
+warm batch-one medians on one Xeon core; MC medians use 24 channels. Root MAE
+and regret use 200 held-out channels and the coarse reference unless noted.
+The common 3.20-ms front end is excluded here.}
+\label{tab:bench}\footnotesize
+\begin{tabular}{lrrr}\toprule
+Selector & Time (ms) & MAE (dB) & Regret \\
+\midrule
+Fixed cut & 0.001 & 2.412 & 0.05200 \\
+Log-energy fit & 0.018 & 0.127 & 0.00172 \\
+Proxy bisection & 0.136 & 0.372 & 0.00737 \\
+Attention, $h=32$ & 0.163 & 0.079 & 0.00079 \\
+Attention, $h=128$ & 0.222 & 0.074 & 0.00068 \\
+Receiver bisection & 7383 & --- & --- \\
+\bottomrule\end{tabular}
+\end{table}

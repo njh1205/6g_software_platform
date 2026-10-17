@@ -1,0 +1,123 @@
+\section{Closed-Form Threshold and Its Refinement}
+\label{sec:threshold}
+\subsection{Asymptotic deficit coefficients}
+The crossing sits in the moderate-SNR region, so the model of
+Section~\ref{sec:model} is used as it stands.  Its asymptotics are nevertheless
+needed twice: to obtain a closed form, and to replace the heuristic neighbour
+count of the $Q$-proxy comparator of Section~\ref{sec:comparator} by a derived constant.
+
+\textbf{Lemma 4 (deficit coefficients).} \emph{Let $t=\delta_M\sqrt{\gamma/2}$ and
+let $Q$ be the Gaussian tail.  As $\gamma\to\infty$, per PAM axis,}
+\begin{equation}
+ D_{\rm axis}(\gamma)=n_{\rm nb}\,\frac{\pi}{\ln 2}\,Q(t)\big(1+O(t^{-2})\big),
+ \label{eq:axis-asymp}
+\end{equation}
+\emph{where $n_{\rm nb}=2$ for the folded (THP) axis and $n_{\rm nb}=2(L-1)/L$ for
+the finite axis.  Hence for the square constellation}
+\begin{equation}
+ C_{\rm mod}=\frac{4\pi}{\ln 2},\qquad
+ C_{\rm fin}=C_{\rm mod}\frac{L-1}{L},\qquad
+ \frac{C_{\rm mod}}{C_{\rm fin}}=\frac{L}{L-1}.
+ \label{eq:cratio}
+\end{equation}
+\emph{Proof sketch.} For the nearest opposite-bit neighbour the matched LLR is
+Gaussian with mean $\mu=\gamma\delta_M^2$ and variance $\sigma^2=2\gamma\delta_M^2$,
+so $t=\mu/\sigma$ and $\sigma=2t$.  Writing $L=\mu+\sigma x$ and $x=-t+s$,
+\begin{equation*}
+ \mathbb E\log\!\big(1+e^{-L}\big)=\frac{e^{-t^2/2}}{\sqrt{2\pi}\,\sigma}
+ \int_{-\infty}^{\infty}\log\!\big(1+e^{-v}\big)e^{v/2}e^{-v^2/2\sigma^2}\,dv ,
+\end{equation*}
+after $v=\sigma s$.  As $\sigma\to\infty$ the last factor tends to one and the
+integral is $J(1/2)=\int_0^\infty\log(1+u)u^{-3/2}du=2\pi$, obtained by parts and
+the reflection identity $\int_0^\infty u^{s-1}/(1+u)\,du=\pi/\sin(\pi s)$.  With
+$Q(t)=e^{-t^2/2}(1+O(t^{-2}))/(\sqrt{2\pi}\,t)$ and $\sigma=2t$ the ratio tends to
+$\pi$ nats, i.e.\ $\pi/\ln2$ bits, per neighbour event.  Counting events per symbol
+gives $n_{\rm nb}$: a wrapped Gray axis has two opposite-bit neighbours for every
+symbol, a finite one has two for the $L-2$ interior symbols and one for each of the
+two edge symbols.  Two axes complete the square case.\hfill$\square$
+
+The quadrature confirms \eqref{eq:cratio} exactly: the measured
+$C_{\rm mod}/C_{\rm fin}$ equals $L/(L-1)$ to eight digits at $M=16,64,256$
+($\CRatioA$, $\CRatioB$, $\CRatioC$), and $C_{\rm mod}$ approaches
+$4\pi/\ln2=18.1294$ from below with the predicted $O(t^{-2})$ correction
+(measured $\CmodA$, $\CmodB$, $\CmodC$).  This removes the last heuristic element of
+the earlier proxy: the factor $L/(L-1)$ is a theorem about the folded receiver, not
+an assumption, and the same derivation shows why the proxy is nevertheless biased
+--- at the crossing the argument $t$ is only $1.5$--$4$, where
+$D/Q$ is $20$--$30\%$ below its limit.
+
+\subsection{Crossing equation and closed form}
+Set $u=\delta_M^2\rho/4$, so that $t^2/2=u\lambda$ and
+$\rho=4u(M-1)/6$.  Define the exact gap
+\begin{equation}
+ \Phi(u)=\sum_{k,i}D^{\rm fin}_M\!\Big(\frac{4u\lambda_{k,i}}{\delta_M^2}\Big)
+ -d\sum_{k}D^{\rm mod}_M\!\Big(\frac{4u\,\tilde g_k(u)}{\delta_M^2}\Big),
+ \label{eq:phi}
+\end{equation}
+with $\tilde g_k=g_k/\eta$ for GMD and
+$\tilde g_k(u)=\rho^{-1}\big[\big(\prod_i(1+\rho\lambda_{k,i})\big)^{1/d}-1\big]/\eta$
+with $\rho=4u/\delta_M^2$ for the MMSE-feedback branch.
+
+\textbf{Theorem 1 (threshold).} \emph{The switching threshold is
+$\tau=10\log_{10}\!\big(4T(M-1)u^\ast/6\big)$ where $\Phi(u^\ast)=0$.
+On the operating interval $\Phi$ is strictly increasing, $\Phi<0$ below $u^\ast$
+and $\Phi>0$ above it, so the root is unique.  Retaining only the dominant stream
+$\lambda_{\min}$ (multiplicity $\mu_\lambda$) of the parallel branch and the
+dominant user $g_{\min}$ of the THP branch, and cancelling the common
+$(4\pi u)^{-1/2}$ factor of the two $Q$-asymptotes, gives the closed form}
+\begin{equation}
+ u^\ast_0=\frac{\ln\!\dfrac{d\,C_{\rm mod}}{\mu_\lambda C_{\rm fin}}
+ -\tfrac12\ln\!\dfrac{g_{\min}}{\eta\lambda_{\min}}}
+ {\dfrac{g_{\min}}{\eta}-\lambda_{\min}},
+ \qquad
+ \hat\tau_{\rm cf}=10\log_{10}\frac{4T(M-1)u^\ast_0}{6}.
+ \label{eq:closedform}
+\end{equation}
+\emph{Proof.} Each deficit is a positive decreasing function of $u$; by
+Lemma~4 the parallel branch decays at the rate $e^{-u\lambda_{\min}}$ and the THP
+branch at $e^{-ug_{\min}/\eta}$, and $g_{\min}/\eta>\lambda_{\min}$ whenever the
+spectrum of at least one user is non-flat, so $\Phi$ increases.  Existence and
+uniqueness of the root on the interval follow from $\Phi\to0^-$ as $u\to0$ with
+$R_{\rm SVD}>R_{\rm THP}$ there (AM--GM gives $\sum_i\lambda_{k,i}\ge dg_k$) and
+$\Phi\to+\infty$ as $u$ grows.  Substituting \eqref{eq:axis-asymp} into
+$\Phi=0$, taking logarithms and using $\sigma=2t$ cancels the $u$-dependent
+prefactor, which leaves \eqref{eq:closedform}.\hfill$\square$
+
+\textbf{Corollary 1 (scaling).} \emph{At a fixed reduced spectrum,
+$\hat\tau_{\rm cf}$ grows as $10\log_{10}(M-1)$ in the modulation order and as
+$10\log_{10}T$ in the number of streams, with a weak $\ln\ln$ correction through
+$u^\ast_0$ and $\eta$; it depends on $N_t$, $N_{\rm RF}$ and the propagation profile
+only through $\lambda_{\min}$ and $g_{\min}$.}  The measured crossings follow the
+trend with the expected deviation from the leading law:
+$\TauMA$, $\TauMS$, $\TauML$ dB at $M=16,64,256$ (steps of $+\DeltaTauMS$ and
+$+\DeltaTauML$ dB, versus $+6.23$ and $+6.07$ dB from the leading term alone),
+$\TauDtwo$ dB at $d=2$ and $\TauKfour$ dB at $K=4$.  This is precisely where the
+exact-deficit root is needed: the leading law alone is off by $\CfMaeA$--$\CfMaeB$ dB,
+whereas solving \eqref{eq:phi} is off by $\BrentMaeWorst$ dB or less in every
+well-conditioned configuration.
+
+\subsection{Deployed predictor}
+\eqref{eq:closedform} is used for two purposes: as the reported scaling law, and as
+the initial guess and bracket of a safeguarded Newton iteration on the exact
+$\Phi$.  Five iterations reduce the bracket by more than three orders of magnitude
+and reproduce a bracketed Brent root to $\FastVsBrent$ dB; the algorithm therefore
+performs no global search and evaluates no receiver.  When the spectrum is flat
+enough that $g_{\min}/\eta\le\lambda_{\min}$, \eqref{eq:closedform} is undefined
+(the two dominant exponents no longer separate); the predictor then falls back to a
+fixed geometric scan for a sign change of $\Phi$.  This occurred in
+$\FallbackCount$ of $\FallbackTotal$ channels, all at $d=2$, and these are exactly
+the ill-conditioned cases of Proposition~1: the two branches are
+within $\FlatGap$ bit/s/Hz of each other over several dB, so a threshold error of a
+few dB costs $\RegretDTwo$ bit/s/Hz.
+
+\textbf{Corollary 2 (conditioning).} \emph{Let $c=\partial(R_{\rm THP}-R_{\rm SVD})
+/\partial s$ at the true crossing and let $E_R$ bound the rate-model error there.
+Then $|\hat\tau-\tau|\le E_R/c$, while the branch-selection regret is bounded by
+$\tfrac12 p_{\max}c\,(\hat\tau-\tau)^2$.}  Both bounds are measured, not assumed:
+at $(M,d,K)=(64,4,8)$ the median slope is $\SlopeMain$ bit/s/Hz per dB, the median
+model-plus-reference error at the predicted threshold is $\ERMain$ bit/s/Hz, and
+their ratio $\ERcMain$ dB accounts for the measured $\BrentMaeMain$ dB MAE.  At
+$d=2$ the slope collapses to $\SlopeDTwo$ bit/s/Hz per dB for the strongest channels,
+the same $0.03$ bit/s/Hz error becomes a $2.3$ dB threshold error, and the regret
+stays at $\RegretDTwo$ bit/s/Hz.  Reporting dB error without the slope would
+therefore misrepresent both configurations.

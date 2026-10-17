@@ -1,0 +1,83 @@
+\section{Exact Finite-Alphabet Deficit Model of the Two Branches}
+\label{sec:model}
+The selector needs a rate model that is accurate \emph{at the crossing}, i.e.\ in the
+moderate-SNR region where neither branch is close to its constellation ceiling.
+We therefore do not approximate the payload metric by a Gaussian mutual information
+or by a nearest-neighbour error probability.  We evaluate the receiver's own
+bit-metric deficit exactly and use its asymptotics only to obtain a closed form.
+
+\subsection{Deficits of the two receivers}
+Let $M=2^m$, $L=\sqrt M$, and let $\delta_M^2=6/(M-1)$ be the minimum squared
+distance of the unit-power square Gray constellation used by the chain.
+For a per-stream SNR $\gamma$ (unit-power symbol, $n\sim\mathcal{CN}(0,1)$,
+matched bit metric $L_b=\log\!\sum_{x:b(x)=0}\!e^{-d^2}-\log\!\sum_{x:b(x)=1}\!e^{-d^2}$)
+define the bit-metric deficit
+\begin{equation}
+ D(\gamma)=m-\sum_{b=1}^{m}\Big(1-\mathbb E\log_2\big(1+e^{-(2c_b-1)L_b}\big)\Big).
+ \label{eq:deficit}
+\end{equation}
+Two variants are needed. $D^{\rm fin}_M$ is \eqref{eq:deficit} for the ordinary
+Gray constellation and models a stream of the parallel SVD branch.
+$D^{\rm mod}_M$ is \eqref{eq:deficit} with the received symbol folded modulo
+$V=L\delta_M$ and matched against the periodic replica set of radius one, which is
+exactly the THP receiver implemented in the chain.  Because a square Gray QAM is a
+product of two identical Gray PAM axes, both deficits reduce to a one-dimensional
+quadrature over the noise, $D_M=2D_{\rm axis}$, which we evaluate with an adaptive
+Gauss--Legendre rule that resolves the log-loss layer at every decision boundary.
+No channel data, no rate labels and no fitted constants enter this step: the tables
+are a deterministic property of the constellation.  The same quadrature reproduces
+the repository's Monte-Carlo bit-metric estimator to within its sampling error
+($3\times10^{-4}$ bit at $\gamma=1$, $4\times10^{-5}$ bit at $\gamma=256$).
+
+\subsection{Branch rates}
+Write $\lambda_{k,i}=\sigma_{k,i}^2$ for the squared singular values of the
+power-whitened reduced channel $\mathbf G_k$, $\rho=\gamma_{\rm tot}/T$ with
+$T=Kd$, $g_k=(\prod_i\lambda_{k,i})^{1/d}$, and
+\begin{equation}
+ \eta=1+\frac{d-1}{d(M-1)}.
+ \label{eq:eta}
+\end{equation}
+\textbf{Lemma 3 (folding power penalty).} \emph{THP transmits $x_1=s_1$ on the first
+stream of a user and $x_i={\rm fold}(s_i-f_i)$, $i\ge2$, on the remaining ones.
+A folded stream is uniform over the Voronoi interval of side $V=L\delta_M$ and
+therefore carries $M/(M-1)$ times the QAM power per axis.  Averaging over the $d$
+streams of a user gives exactly \eqref{eq:eta}, and the chain's waveform-power
+calibration divides every stream gain by $\eta$.}
+The chain measures this quantity independently: its raw waveform power ratio is
+$\RawSvd$, $\RawGmd$, $\RawUcd$ for SVD/GMD/UCD at $(M,d)=(64,4)$ and
+$\RawGmdA$, $\RawGmdB$, $\RawGmdC$ at $(M,d)=(16,4),(256,4),(64,2)$,
+against the derived $\EtaA$, $\EtaB$, $\EtaC$, $\EtaD$ (worst relative deviation
+$0.8\%$, at the smallest constellation).
+
+With $\gamma^{\rm gmd}_k=\rho g_k/\eta$ and, from Lemma~2,
+$\gamma^{\rm ucd}_k=\big[\big(\prod_i(1+\rho\lambda_{k,i})\big)^{1/d}-1\big]/\eta$,
+the branch rates are
+\begin{align}
+ R_{\rm SVD}(\rho)&=Tm-\sum_{k,i}D^{\rm fin}_M(\rho\lambda_{k,i}),\label{eq:ratesvd}\\
+ R_{\rm THP}(\rho)&=Tm-d\sum_{k}D^{\rm mod}_M(\gamma^{\bullet}_k(\rho)).\label{eq:ratethp}
+\end{align}
+Equations \eqref{eq:ratesvd}--\eqref{eq:ratethp} are the whole model: block-diagonalisation
+removes inter-user interference, the parallel branch leaves the streams independent,
+and THP removes the strictly triangular part, so each branch is a bank of scalar
+bit-metric channels whose only coupling is the shared waveform budget $\eta$.
+
+\subsection{Validation against the physical receiver}
+Table~\ref{tab:ratemodel} compares \eqref{eq:ratesvd}--\eqref{eq:ratethp} with the
+simulated payload rate of the unchanged chain on $100$ held-out CDL-A groups per
+configuration ($256$ symbols $\times2$ repeats, the paper's reference Monte-Carlo
+budget).  The \emph{mean} model error over channels is below $\RateModelSvdMax$
+bit/s/Hz for SVD and below $\RateModelGmdMax$ bit/s/Hz for the THP branch at every
+SNR of the sweep, i.e.\ below $0.05\%$ of the ceiling, while the per-channel scatter
+of $\RateModelScatter$ bit/s/Hz equals the Monte-Carlo scatter of the reference
+itself.  The high-Monte-Carlo repetition ($1024\times4$ symbols, $40$ channels)
+reduces the per-channel scatter to $\RateModelHighMc$ bit/s/Hz without changing the
+mean error, which confirms that the residual is reference noise rather than model
+error.
+
+\begin{table}[t]
+\centering\caption{Rate model \eqref{eq:ratesvd}--\eqref{eq:ratethp} versus the
+simulated physical receiver. Mean error is over channels at each SNR; MAE is over
+channels and SNRs. Ceiling $=Tm$ bit/s/Hz.}
+\label{tab:ratemodel}\footnotesize
+\input{rate_model_table}
+\end{table}

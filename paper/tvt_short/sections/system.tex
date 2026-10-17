@@ -1,0 +1,78 @@
+\section{System Model and the Switching Problem}
+\label{sec:system}
+$K$ users, $d$ streams each, $N_t$ transmit antennas, $N_r$ receive antennas per user
+and $N_{\rm RF}$ \emph{shared} RF chains.  Let $T=Kd$, let $\gamma_{\rm tot}$ be the
+total transmit SNR and $\rho=\gamma_{\rm tot}/T$ the per-stream reference SNR; the
+online decision variable is $s=10\log_{10}\gamma_{\rm tot}$.  A phase-extraction
+analog matrix $\mathbf F$ and per-user block-diagonalization bases $\mathbf N_k$ are
+built from the available channel estimate.  With
+$\mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k\succ0$ the power-whitened
+reduced channel is
+\begin{equation}
+ \mathbf G_k=\widehat{\mathbf H}_k\mathbf F\mathbf N_k\mathbf C_k^{-1/2},
+ \qquad \mathbf T_k=\mathbf F\mathbf N_k\mathbf C_k^{-1/2},
+ \label{eq:whitened}
+\end{equation}
+whose $d$ dominant singular values are $\sigma_{k,i}$ and
+$\lambda_{k,i}=\sigma_{k,i}^2$.
+
+\textbf{Lemma 1 (power-preserving reduction).} \emph{For
+$\mathbf B_k=\mathbf N_k\mathbf C_k^{-1/2}\mathbf P_k$ with $\mathbf P_k$ unitary,
+$\|\mathbf F\mathbf B_k\|_F^2=\|\mathbf P_k\|_F^2$ and
+$\mathbf H_j\mathbf F\mathbf B_k=\mathbf0$ for $j\ne k$.}
+\emph{Proof:} insert $\mathbf C_k$ inside the trace; the second claim is the BD
+null-space condition.\hfill$\square$
+
+Lemma~1 is what makes the two candidate branches comparable at equal waveform power:
+after \eqref{eq:whitened} each user faces an ordinary $d\times d$ MIMO channel with
+the same nominal budget, and the branch choice is a decomposition choice, not a power
+choice.  Branch~A is parallel SVD transmission with per-stream detection.  Branch~B
+is an equalized decomposition with data-domain Tomlinson--Harashima precoding, in two
+variants: GMD ($\gamma$-independent geometric-mean diagonal) and MMSE-UCD
+($\gamma$-dependent equal output SINR).  Neither branch, nor the RF network, nor the
+waveform calibration is modified by anything proposed here; the output is one scalar.
+
+\textbf{Lemma 2 (ideal MMSE-feedback equal SINR).} \emph{With
+$\mathbf A_k=\mathbf G_k\mathbf V_{k,d}$ and $\lambda_{k,i}=\sigma_{k,i}^2$, an ideal
+MMSE feedback filter gives output SINRs whose product obeys}
+\begin{equation}
+ \prod_i(1+u_{k,i})=\det(\mathbf I+\rho\mathbf A_k^H\mathbf A_k)
+ =\prod_i(1+\rho\lambda_{k,i}),
+ \label{eq:product-transfer}
+\end{equation}
+\emph{so the equalized choice is
+$u_{k,\rm eq}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$.}
+\emph{Proof:} QR-factorize the augmented matrix
+$[\sqrt\rho\,\mathbf A_k;\mathbf I_d]\boldsymbol\Omega_k=\mathbf Q_k\mathbf R_k$; its
+Gram determinant equals both $\prod_i|R_{k,ii}|^2$ and
+$\prod_i(1+\rho\lambda_{k,i})$, and the ideal MMSE-feedback SINR is
+$u_{k,i}=|R_{k,ii}|^2-1$ \cite{Jiang2005UCD,Yang2025MARTBICM}.\hfill$\square$
+
+Define the expected rate difference
+\begin{equation}
+ \Delta(s)=R_{\rm THP}(s)-R_{\rm SVD}(s),
+ \label{eq:delta}
+\end{equation}
+and the switching policy ``THP if $s\ge\hat\tau$, SVD otherwise''.  The object to be
+produced online is $\hat\tau$, one scalar per scheduling instant.  Three properties
+of \eqref{eq:delta} drive everything below.  (i) At low SNR
+$\sum_i\lambda_{k,i}\ge dg_k$ by AM--GM, so the energy-concentrating branch wins.
+(ii) At high SNR the finite-alphabet deficit of the weakest streams dominates, and
+equalization wins.  (iii) In between, $\Delta$ crosses zero once; this is verified
+rather than assumed --- in every configuration studied, $\Delta$ has a unique upward
+crossing for all but two of $500$ held-out channels, and those two are at $d=2$ where
+the branches become equal over several dB.
+
+\textbf{Proposition 1 (analytical-root transfer).} \emph{Let $\widetilde\Delta$ be a
+surrogate with root $\widetilde\tau$ in an interval $\mathcal I\ni\tau$, let
+$c=\inf_{\mathcal I}\Delta'>0$, and let
+$E_R=\sup_{\mathcal I}|\Delta-\widetilde\Delta|$.  Then
+$|\widetilde\tau-\tau|\le E_R/c$.}
+\emph{Proof:} $|\Delta(\widetilde\tau)|\le E_R$ and the mean value theorem give
+$|\Delta(\widetilde\tau)|\ge c|\widetilde\tau-\tau|$.\hfill$\square$
+
+Proposition~1 states the only accuracy claim this paper makes about a model-based
+threshold: the threshold error is the \emph{rate} error divided by the local slope.
+Both quantities are measured in Section~\ref{sec:exp}, which is why the same model can
+be excellent at $d=4$ and useless in dB terms at $d=2$ while remaining harmless in
+rate terms.
