@@ -23,13 +23,15 @@ error covariance
  \label{eq:csi-lmmse}
 \end{equation}
 $R_e$ depends only on the prior spectrum and $nv$, never on the realized channel,
-so the scalar
+so the scalar posterior error ratio
 \begin{equation}
  \varepsilon_s=\frac{\operatorname{tr}(R_e)}{\operatorname{tr}(R_h)}
  =\frac{\sum_j\frac{\mathrm{eig}_j\,nv}{\mathrm{eig}_j+nv}}{\sum_j\mathrm{eig}_j}
  \label{eq:csi-eps}
 \end{equation}
-is a deterministic, deployable quantity obtained from the LMMSE machinery alone;
+is a deterministic, deployable quantity: it is the trace ratio of the LMMSE
+posterior error covariance to the prior covariance, obtained from the estimator
+design alone;
 per operating point it is one scalar per pilot design (the per-SNR tracking mode of
 the measurement below uses $\mathrm{psnr}=s$).
 
@@ -45,8 +47,8 @@ design gain $\hat\lambda_{k,i}$ then has effective SINR
 i.e.\ the estimation-aware spectrum is the Wiener-shrunk spectrum.}
 \emph{Proof sketch:} the received stream is
 $y_i=\sqrt{\rho\hat\lambda_i}\,s_i+\sqrt\rho\,(\hat v_i^H E\,\hat u_i)
-s_i+n_i$; the error term has variance $\rho\sigma_{e,i}^2$, and the fractional-error
-reading of \eqref{eq:csi-eps} gives $\sigma_{e,i}^2=\varepsilon_s\hat\lambda_i$
+s_i+n_i$; the error term has variance $\rho\sigma_{e,i}^2$, and the fractional-error reading of the posterior
+trace ratio \eqref{eq:csi-eps} gives $\sigma_{e,i}^2=\varepsilon_s\hat\lambda_i$
 (the Wiener posterior variance along a direction grows with that direction's power),
 which yields \eqref{eq:shrink}.\hfill$\square$
 

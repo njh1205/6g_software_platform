@@ -1,13 +1,13 @@
 """Estimation-aware closed-form threshold: shrink the estimated spectrum by the
-deterministic LMMSE posterior NMSE before evaluating the training-free closed form.
+deterministic LMMSE posterior error trace ratio tr(R_e)/tr(R_h) before evaluating the training-free closed form.
 
 Key enablement: for the Wiener LMMSE estimator used in the archived sweep, the
 posterior error variance is a deterministic function of the prior covariance and
-the pilot SNR only (evaluate.py: pnmse = sum eig*nv/(eig+nv) / sum eig).  That
+the pilot SNR only (evaluate.py: ptrace = sum eig*nv/(eig+nv) / sum eig).  That
 value is stored per (mode, SNR) in feature slot 34 of final_results.npz, and is
 constant across channels by construction (verified ~1e-16).  So the shrinkage
 
-    lam_tilde = lam_hat / (1 + rho * lam_hat * eps),   eps = kappa * pnmse
+    lam_tilde = lam_hat / (1 + rho * lam_hat * eps),   eps = kappa * ptrace
 
 is fully deployable (receiver knows prior + pilot SNR), non-iterative, and has no
 trained parameter.  kappa=1 is the pure closed form; other kappas are sensitivity.
@@ -63,10 +63,10 @@ def main():
     for mi, mode in enumerate(modes):
         feat = z['features'][mi, idx, :, :32]               # (n,13,32) log-singular values
         lam_hat = np.exp(2 * feat)                          # estimated squared gains
-        pnmse = z['features'][mi, idx, :, 34].mean(axis=0)  # (13,) deterministic posterior NMSE
+        ptrace = z['features'][mi, idx, :, 34].mean(axis=0)  # (13,) deterministic posterior error trace ratio
         rate = z['rate'][mi][idx]                           # (n,13,5)
-        print(f'== mode {mode}: pnmse[0,5,12]={np.round(pnmse[[0,5,12]],5)}')
-        me = dict(mode=mode, pnmse_by_snr=pnmse.tolist(), kappas={})
+        print(f'== mode {mode}: ptrace[0,5,12]={np.round(ptrace[[0,5,12]],5)}')
+        me = dict(mode=mode, ptrace_by_snr=ptrace.tolist(), kappas={})
         for br, j in (('gmd', i_gmd), ('ucd', i_ucd)):
             A = AnalyticThreshold(bits, K, d, branch=br)
             ref = np.array([crossing(snrs, rate[i, :, j] - rate[i, :, i_svd])
@@ -74,7 +74,7 @@ def main():
             keep = np.isfinite(ref)                     # fixed channel set across kappas
             print(f'    [ref finite channels: {int(keep.sum())}/{len(ref)}]')
             for kap in kappas:
-                eps = pnmse * kap                            # (13,) per-SNR shrinkage
+                eps = ptrace * kap                            # (13,) per-SNR shrinkage
                 pred = np.full(len(idx), np.nan)
                 for i in range(len(idx)):
                     lam = lam_hat[i]                          # (13,32)
