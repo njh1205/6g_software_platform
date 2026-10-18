@@ -221,6 +221,57 @@ a model-based numerical root, not a closed-form threshold and not an
 empirical rate-grid cut. Both terms of its $Q$ arguments contain the noise
 normalization divisor $2$.
 
+\section{High-SNR ordering of the two branches}
+\label{pn:highsnr}
+This section proves the high-SNR branch ordering used in the main text
+(Proposition~2): under the equal-output reference of Lemma~2, an equalized
+(THP) branch is never weaker than the parallel SVD branch in its worst stream,
+and its rate dominates at high SNR whenever the spectrum is not within a
+folding-power factor of flat.
+
+\begin{proposition}[High-SNR branch ordering]
+For user $k$ with squared singular values
+$\lambda_{k,1}\ge\cdots\ge\lambda_{k,d}$, geometric mean
+$g_k=(\prod_i\lambda_{k,i})^{1/d}$, and folding factor
+$\eta=1+(d-1)/(d(M-1))$, the equal-output SINR of Lemma~2 obeys
+\begin{equation}
+ u_{k,\mathrm{eq}}(\rho)=\Big[\prod_i(1+\rho\lambda_{k,i})\Big]^{1/d}-1
+ \;\ge\;\rho g_k\;\ge\;\rho\min_i\lambda_{k,i}
+ \label{eq:pn-sinr-order}
+\end{equation}
+for every $\rho\ge0$, with equality only in the flat case
+$\lambda_{k,1}=\cdots=\lambda_{k,d}$.  Consequently, whenever
+$g_k>\eta\min_i\lambda_{k,i}$,
+\begin{equation}
+ d\,D^{\rm mod}_M\!\big(\rho g_k/\eta\big)\;\le\;
+ D^{\rm fin}_M\!\big(\rho\min_i\lambda_{k,i}\big)
+ \label{eq:pn-deficit-order}
+\end{equation}
+for all sufficiently large $\rho$; hence $R_{\rm THP}\ge R_{\rm SVD}$ at high SNR.
+\end{proposition}
+\begin{proof}
+Write $\prod_i(1+\rho\lambda_{k,i})=\sum_{j=0}^{d}\rho^{j}e_j$, where $e_j$ is
+the $j$-th elementary symmetric sum of the $\lambda_{k,i}$.  Each $j$-fold
+product contains every $\lambda_{k,i}$ exactly $\binom{d-1}{j-1}$ times, so
+AM--GM over the $\binom dj$ products gives
+$e_j\ge\binom dj(\prod_i\lambda_{k,i})^{j/d}=\binom dj g_k^{j}$, and therefore
+$\prod_i(1+\rho\lambda_{k,i})\ge\sum_j\binom dj(\rho g_k)^{j}=(1+\rho g_k)^d$,
+which is the first inequality of \eqref{eq:pn-sinr-order}; the second is the
+ordinary AM--GM applied to $g_k^d=\prod_i\lambda_{k,i}$.  At the Alvarado
+deficit asymptote $D_M(\gamma)\sim c_M\gamma^{-1/2}e^{-\delta_M^2\gamma/4}$
+(the folded receiver carries the same exponent up to the boundary-count factor
+$L/(L-1)$), the ratio of the two sides of \eqref{eq:pn-deficit-order} behaves as
+$\exp\!\big(\rho\delta_M^2(g_k/\eta-\min_i\lambda_{k,i})/4\big)$, which diverges
+in $\rho$ when $g_k>\eta\min_i\lambda_{k,i}$ and overcomes the fixed factor $d$;
+the remaining $d-1$ parallel terms carry larger spectral ratios and decay faster
+still.
+\end{proof}
+The condition $g_k>\eta\min_i\lambda_{k,i}$ is mild: $\eta-1=(d-1)/(d(M-1))$ is
+of order $1/M$, so it binds only when the spectrum is flat within a factor
+$1+O(1/M)$---exactly the near-degenerate regime Corollary~2 already flags at
+$d=2$, where the two branches are equal over several dB and the threshold is
+ill-conditioned rather than ill-posed.
+
 \section{From surrogate error to implemented-threshold error}
 Let $\Delta(s)=R_U^{\rm impl}(s)-R_S^{\rm impl}(s)$ and let
 $\widetilde\Delta(s)$ be the rate difference of any chosen surrogate,
@@ -514,7 +565,11 @@ of Lemma~2 rather than through an extra fitted term; adding an explicit
 residual-as-noise factor $\gamma/(1+\gamma\,\texttt{tri\_res}^2)$ changes the reference
 configuration MAE from $0.068$ to $0.144$ dB and is therefore \emph{not} used.  No
 claim of RF optimality, of a global single-crossing theorem over all channels, or of
-exact finite-SNR ordering of the two decompositions is made.  Imperfect CSI is out of
+exact finite-SNR ordering of the two decompositions is made; the high-SNR ordering of
+the two branches is the asymptotic, model-level statement of Proposition~2 of the
+main text (proved in Section~\ref{pn:highsnr}) under the weakest-stream-dominance
+condition $g_k>\eta\min_i\lambda_{k,i}$, not an assertion about every channel
+realization or every SNR.  Imperfect CSI is out of
 scope here for a specific reason: the folded receiver's LLR scaling must be calibrated
 against the estimation-error distribution before a deficit model can be trusted, and
 that calibration is a separate measurement.

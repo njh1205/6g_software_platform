@@ -32,7 +32,7 @@ specific by construction: the regression's coefficients are properties of one
 $(M,d,K)$, and the expert's token count is fixed at $Kd$.
 
 \subsection{Cost accounting}
-\textbf{Proposition 2 (search and inference costs).} \emph{Reducing a bracket of
+\textbf{Proposition 3 (search and inference costs).} \emph{Reducing a bracket of
 width $W$ to $\epsilon$ costs $C_{\rm FE}+(\lceil\log_2(W/\epsilon)\rceil+2)C_\Delta$
 for bisection, where one receiver comparison is
 $C_\Delta=C_{\rm digital}+C_{\rm propagation}+O(BNTmM[1+(2J+1)^2])$ for $B$ repeats,
@@ -56,7 +56,7 @@ modulation only.  Wall-clock numbers at $T=32$ are in Table~\ref{tab:bench}; the
 ordering there is not a universal claim, and at larger $T$ the $T^2h$ term is what
 grows.
 
-\textbf{Proposition 3 (finite-sample root resolution).} \emph{If
+\textbf{Proposition 4 (finite-sample root resolution).} \emph{If
 $\sup_s|\widehat\Delta(s)-\Delta(s)|\le\eta_R$ for the Monte-Carlo objective and
 bisection returns the midpoint of an $\epsilon$-bracket, then
 $|\widetilde\tau-\tau|\le\epsilon/2+\eta_R/c$.}  Reducing $\epsilon$ below the
@@ -64,14 +64,14 @@ stochastic term therefore buys nothing; the paper's reference crossings are quot
 together with their own Monte-Carlo budget for this reason, and the sixteenfold
 repetition in Section~\ref{sec:exp} separates model error from reference noise.
 
-\textbf{Proposition 4 (decision regret).} \emph{With a single crossing and
+\textbf{Proposition 5 (decision regret).} \emph{With a single crossing and
 $|\Delta(s)|\le L_\Delta|s-\tau|$ between $\tau$ and $\hat\tau$, an operating-SNR
 density bounded by $p_{\max}$ gives
 $\mathcal R(\hat\tau)\le\tfrac12p_{\max}L_\Delta(\hat\tau-\tau)^2$.}  For a discrete
 grid the applicable form is $\mathcal R\le\sum_{j\in\mathcal I}w_jL_\Delta|s_j-\tau|$
 over the misselected points $\mathcal I$; the measured grid regret is reported
 instead of substituting a median slope into the continuous bound.  Propositions~1 and
-4 are the two halves of the same statement, and they disagree in exactly the
+5 are the two halves of the same statement, and they disagree in exactly the
 interesting case: at $d=2$, $c=L_\Delta\to0$, so a large dB error and a negligible
 regret coexist.
 

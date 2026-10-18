@@ -60,6 +60,39 @@ Equations \eqref{eq:ratesvd}--\eqref{eq:ratethp} are the whole model: block-diag
 removes inter-user interference, the parallel branch leaves the streams independent,
 and THP removes the strictly triangular part, so each branch is a bank of scalar
 bit-metric channels whose only coupling is the shared waveform budget $\eta$.
+\textbf{Proposition 2 (high-SNR branch ordering).} \emph{Under the equal-output
+reference of Lemma~2, the equalized branch serves every stream of user $k$ at
+$\gamma^{\bullet}_k\in[\rho g_k/\eta,\ u_{k,\rm eq}/\eta]$ with
+$u_{k,\rm eq}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$, while the parallel
+branch serves stream $i$ at $\rho\lambda_{k,i}$.  Lemma~2 with the bounded
+geometric transfer
+\begin{equation}
+ u_{k,\rm eq}\;\ge\;\rho g_k\;\ge\;\rho\min_i\lambda_{k,i},
+ \label{eq:sinr-order}
+\end{equation}
+holds for every $\rho$, with equality only for a flat spectrum, so the equalized
+worst stream is never weaker than the parallel worst stream up to the shared
+waveform calibration $\eta$.  Because the bit-metric deficit decreases in its
+argument and its high-SNR asymptote decays exponentially, whenever
+$g_k>\eta\min_i\lambda_{k,i}$ the parallel deficit is dominated by the weakest
+stream while the equalized deficit is that of $d$ equal streams, and
+$dD^{\rm mod}_M(\rho g_k/\eta)\le D^{\rm fin}_M(\rho\min_i\lambda_{k,i})$ for all
+sufficiently large $\rho$; hence $R_{\rm THP}\ge R_{\rm SVD}$ at high SNR.  The
+near-flat complementary regime $g_k\le\eta\min_i\lambda_{k,i}$ is the degenerate
+case characterized by Corollary~2.}
+\emph{Proof:} \eqref{eq:sinr-order} is Lemma~2 plus AM--GM.  Writing
+$\prod_i(1+\rho\lambda_{k,i})=\sum_{j=0}^{d}\rho^{j}e_j(\lambda_{k,\cdot})$ and
+applying AM--GM to each $j$-fold product of the singular values gives
+$e_j(\lambda_{k,\cdot})\ge\binom dj g_k^{j}$, so
+$\prod_i(1+\rho\lambda_{k,i})\ge(1+\rho g_k)^d$ and
+$u_{k,\rm eq}\ge\rho g_k$; the left inequality is the arithmetic--geometric mean
+$g_k^d=\prod_i\lambda_{k,i}$.  At the Alvarado deficit asymptote
+$D_M(\gamma)\sim c_M\gamma^{-1/2}e^{-\delta_M^2\gamma/4}$ (same exponent for the
+folded receiver up to the boundary-count factor $L/(L-1)$), the worst-term ratio
+$D^{\rm fin}_M(\rho\min_i\lambda_{k,i})/D^{\rm mod}_M(\rho g_k/\eta)$ grows like
+$\exp\!\big(\rho\delta_M^2(g_k/\eta-\min_i\lambda_{k,i})/4\big)$, which diverges
+whenever $g_k>\eta\min_i\lambda_{k,i}$ and dominates the factor $d$.\hfill$\square$
+
 
 \subsection{Validation against the physical receiver}
 Table~\ref{tab:ratemodel} compares \eqref{eq:ratesvd}--\eqref{eq:ratethp} with the
