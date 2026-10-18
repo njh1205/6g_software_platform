@@ -33,6 +33,7 @@ def parse_args():
     ap.add_argument('--bits', type=int, default=6)
     ap.add_argument('--seed', type=int, default=20261008)
     ap.add_argument('--loading', type=float, default=1e-6)
+    ap.add_argument('--cal-samples', type=int, default=4096)
     ap.add_argument('--snrs', default='5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,32.5,35')
     return ap.parse_args()
 
@@ -65,6 +66,9 @@ def per_channel(ch_idx):
     from multiuser_simulation_environment import MultiUserSimulationEnvironment
     env = MultiUserSimulationEnvironment(K, nt, nr, cfg['nrf'], d, 'rayleigh')
     rng = np.random.default_rng(cfg['seed'] + ch_idx + 900000)
+    # evaluate.py job() draws the calibration indices from the SAME rng first;
+    # skipping this shifts pn and (through BD/whitening) the whole spectrum.
+    cal = rng.integers(0, 2 ** cfg['bits'], (K, cfg['cal_samples'], d))
     pn = (rng.standard_normal(h.shape) + 1j * rng.standard_normal(h.shape)) / np.sqrt(2)
     lam_hat = np.zeros((K, d, S)); var = np.zeros((K, d, S))
     for s, snr in enumerate(cfg['snrs']):
@@ -99,12 +103,18 @@ def main():
     ref = np.load(a.ref, allow_pickle=True)
     snrs = np.asarray(ref['snrs'], float)
     test_idx = np.asarray(ref['test_indices'], int)
+    ch_ids = np.asarray(ref['channels'], int)
+    if len(ch_ids) == len(test_idx) and np.array_equal(np.sort(ch_ids), np.sort(test_idx)):
+        id2pos = {int(c): p for p, c in enumerate(ch_ids)}
+        sel = np.array([id2pos[int(c)] for c in test_idx])
+    else:
+        sel = test_idx
     K, d, bits = 8, 4, 6
     methods = [str(x) for x in ref['methods']]
     i_svd = methods.index('svd')
     mi = list(ref['modes']).index('tracking')
-    rate = ref['rate'][mi][test_idx]
-    pnmse = ref['features'][mi, test_idx, :, 34].mean(axis=0)
+    rate = ref['rate'][mi][sel]
+    pnmse = ref['features'][mi, sel, :, 34].mean(axis=0)
     rho = 10 ** (snrs / 10) / (K * d)
     snr_list = [float(x) for x in a.snrs.split(',')]
 
@@ -117,9 +127,12 @@ def main():
         for f in as_completed(futs):
             ci, la, va = f.result(); pos = futs[f]
             lam_all[pos] = la; var_all[pos] = va
-    feat_lam = np.exp(2 * ref['features'][mi, test_idx, :, :32]).reshape(len(test_idx), K, d, len(snr_list))
-    lam_diff_db = 10 * np.log10(np.maximum(lam_all, 1e-30) / np.maximum(feat_lam, 1e-30))
-    print(f"[sanity] max |my lam_hat - archived lam_hat| = {np.abs(lam_diff_db).max():.2e} dB")
+    def sortk(a):
+        idx = np.argsort(np.log(np.maximum(a, 1e-30)).mean(axis=-1), axis=-1)
+        return np.take_along_axis(a, idx[..., None], axis=-2)
+    feat_lam = np.exp(2 * ref['features'][mi, sel, :, :32]).reshape(len(test_idx), K, d, len(snr_list))
+    lam_diff_db = 10 * np.log10(np.maximum(sortk(lam_all), 1e-30) / np.maximum(sortk(feat_lam), 1e-30))
+    print(f"[sanity] max |my lam_hat - ref lam_hat| (sorted users) = {np.abs(lam_diff_db).max():.2e} dB")
 
     def eval_variant(shrink):
         # shrink(s, lam_kd, var_kd) -> lam_tilde (K,d) at SNR s

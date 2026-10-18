@@ -84,6 +84,22 @@ over-shrink ($\kappa{=}2$) & 0.629 & $+0.588$ & 0.473\\
 \hline
 \end{tabular}
 \end{center}
+\paragraph{Why the scalar trace ratio, not the exact per-stream variance.}
+One might expect the exact per-stream posterior error variance
+$\mathrm{Var}_{k,i}=\mathbf u_i^H\,\mathbb{E}[\mathbf E_k\mathbf B_k\mathbf B_k^H\mathbf E_k^H]\,\mathbf u_i$
+with $\mathbf B_k=\Frf\mathbf N_k\mathbf C_k^{-1/2}$ and $\mathbf u_i$ the $i$-th
+left singular vector of $\widehat{\mathbf G}_k$, to be the correct shrinkage.  It is
+not: substituting $\rho\,\mathrm{Var}_{k,i}$ for $\rho\hat\lambda_{k,i}\varepsilon_s$
+leaves MAE $2.10$/$2.18$~dB (GMD/UCD) with bias $-2.10$/$-2.18$~dB, barely better than
+no shrinkage, because it captures only each stream's own estimation error and the
+intra-user coupling.  The remaining mismatch---inter-user leakage through the
+estimate-perturbed BD null space, the whitening's sensitivity to the estimate, and the
+folded receiver's LLR-scale error---is precisely what the scalar trace ratio
+$\varepsilon_s$ absorbs in aggregate.  The fractional-error model with $\kappa=1$ is
+therefore the deployed closed form, and the per-stream computation serves as the
+diagnostic that identifies $\varepsilon_s$ as an aggregate mismatch budget rather than
+a per-stream self-error.
+
 The residual $-0.76$~dB bias is the per-stream anisotropy: $\varepsilon_s$ is an
 \emph{average} fractional error, while the weakest stream---which sets the threshold
 via $\lambda_{\min}$---is shrunk harder by the Wiener filter and carries more than
