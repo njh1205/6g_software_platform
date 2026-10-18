@@ -10,7 +10,7 @@ Inputs (all produced by the scripts in this directory; nothing is typed by hand)
   results/latency_analytic.json  pinned-core latency of the analytical rules
   ../tvt_cpu/results/summary.json  archived attention/bisection benchmark
 Outputs
-  paper/tvt_short/gen_numbers.tex, rate_model_table.tex, transfer_table.tex, selector_table.tex
+  paper/tvt_long/gen_numbers.tex, rate_model_table.tex, transfer_table.tex, selector_table.tex
 """
 from __future__ import annotations
 import argparse, json, math
@@ -37,7 +37,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--results', default=str(HERE / 'results'))
     ap.add_argument('--tvt', default=str(ROOT / 'experiments/tvt_cpu/results'))
-    ap.add_argument('--paper', default=str(ROOT / 'paper/tvt_short'))
+    ap.add_argument('--paper', default=str(ROOT / 'paper/tvt_long'))
     a = ap.parse_args()
     R, T, P = Path(a.results), Path(a.tvt), Path(a.paper)
     main_rep = load(R / 'main_report.json', {'runs': []})

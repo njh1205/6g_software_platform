@@ -102,6 +102,7 @@ analytical predictor, because the labels it is trained on are noisier than the m
 \input{sections/model}
 \input{sections/threshold}
 \input{sections/comparator}
+\input{sections/csi}
 \input{sections/experiments}
 
 \begin{figure*}[t]\centering\includegraphics[width=\linewidth]{analytic_model.pdf}
@@ -135,6 +136,8 @@ rather than end-to-end: the analytical root has a $\BrentMaeMain$ dB error budge
 spend, and a residual regressor only has to model what the deficit balance misses.
 Extending the deficit tables to calibrated imperfect-CSI metrics and to time-varying
 reduced spectra is the immediate next step.
+
+\input{sections/appendix_zynq}
 
 \bibliographystyle{IEEEtran}\bibliography{refs}
 \end{document}

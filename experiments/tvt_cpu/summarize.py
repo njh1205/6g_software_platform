@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--results',default='experiments/tvt_cpu/results');p.add_argument('--paper',default='paper/tvt_short');a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--results',default='experiments/tvt_cpu/results');p.add_argument('--paper',default='paper/tvt_long');a=p.parse_args()
  res=Path(a.results);paper=Path(a.paper);figs=paper/'figures';figs.mkdir(parents=True,exist_ok=True)
  r=json.loads((res/'summary.json').read_text());cheap=json.loads((res/'cheap_baselines.json').read_text()) if (res/'cheap_baselines.json').exists() else None
  if cheap:r['scores']['q_proxy_bisection']=cheap['proxy']['0.1']

@@ -1,6 +1,6 @@
 # TVT CPU threshold complexity experiment, 2026-10-08
 
-`benchmark.py` is the real-receiver comparison used in `paper/tvt_short`.
+`benchmark.py` is the real-receiver comparison used in `paper/tvt_long`.
 `cheap_baselines.py` measures consistent proxy tolerances and the cheap log-energy rule.
 `summarize.py` generates manuscript numbers/table/three figures from archived results.
 
@@ -56,5 +56,5 @@ python3 experiments/tvt_cpu/cheap_baselines.py --data wcl_results/final.npz \
 Local plot/TeX regeneration from `mix_precode`:
 ```
 python3 experiments/tvt_cpu/summarize.py
-paper/tvt_short/build.sh
+paper/tvt_long/build.sh
 ```

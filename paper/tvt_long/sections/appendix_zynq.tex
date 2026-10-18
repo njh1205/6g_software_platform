@@ -1,0 +1,41 @@
+\section*{Appendix: Zynq Baseband Hardware-in-the-Loop Implementation}
+\label{app:zynq}
+This appendix documents the baseband hardware-in-the-loop (HIL) validation of the
+proposed switching threshold on a Xilinx Zynq, following the standard practice of
+validating the baseband modem in software before RF integration (no RF front end is
+assumed).  The architecture exploits the fact that all channel-dependent objects of
+Sections~\ref{sec:system}--\ref{sec:csi}---front end, block-diagonalisation,
+whitening, the $d\times d$ decompositions, and the threshold decision---are
+per-scheduling-instant computations on small ($d\times d$ per user) matrices, while
+the per-symbol work (constellation mapping, the THP feedback filter and modulo, and
+the precoder multiplication) is a pipelined datapath.
+
+\paragraph{Host (laptop) role.} The host runs the Monte-Carlo channel emulator: it
+draws CDL-A realisations and the input symbols, and applies the channel and AWGN to
+the precoded output for rate/BER statistics.  Per scheduling instant it forwards the
+estimated channels $\widehat{\mathbf G}_k$ (from the LMMSE estimator, or the
+estimated spectrum $\hat\lambda$) and the symbol batches over Ethernet; per
+scheduling instant it receives the precoded output and the threshold decision for
+cross-validation against $\hat\tau_{\rm cf}$.
+
+\paragraph{Processing system (PS) role.} The Zynq PS runs the per-channel algorithm
+in C: RF--BD--whitening front end, per-user $d\times d$ GMD/SVD/UCD, the
+estimation-aware spectrum \eqref{eq:shrink} (Lemma~5), the closed form
+\eqref{eq:closedform} and the five-step Newton refinement.  These are small
+matrix routines with no convergence loop beyond the fixed five iterations; the
+closed form itself is a scalar expression.
+
+\paragraph{Programmable logic (PL) role.} The PL implements the per-symbol pipelined
+datapath: QAM mapping, the $d\times d$ Tomlinson--Harashima feedback filter with the
+modulo (fold) operation, and the transmit filter multiplication.  The $d\le4$
+feedback loop is unrolled/pipelined in the standard DFE manner; the modulo is a
+fixed-point fold.
+
+\paragraph{Measured results.} \emph{(To be completed: on-device latency, throughput,
+LUT/FF/DSP utilisation and power for the reference configuration
+$(M,d,K)=(64,4,8)$, together with a host-vs-Zynq bit-exactness check and the
+Zynq-measured threshold MAE of Section~\ref{sec:csi}.)}
+
+The design has no impact on the theory: the threshold and the deficit model are
+host-independent, and the appendix serves only as implementation evidence for the
+complexity claims of Section~\ref{sec:comparator}.

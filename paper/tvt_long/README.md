@@ -18,7 +18,7 @@ The Xeon result is: receiver bisection at 0.1-dB tolerance takes 7.38 s/channel;
 
 ## Build
 ```
-cd paper/tvt_short
+cd paper/tvt_long
 export PATH=/Users/ning/texlive/2025/bin/universal-darwin:$PATH
 pdflatex -interaction=nonstopmode main.tex
 bibtex main

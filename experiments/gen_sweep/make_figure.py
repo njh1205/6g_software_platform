@@ -24,7 +24,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--report', default=str(HERE / 'results/main_report.json'))
     ap.add_argument('--highmc', default=str(HERE / 'results/highmc_report.json'))
-    ap.add_argument('--out', default=str(HERE.parent.parent / 'paper/tvt_short/figures/analytic_model.pdf'))
+    ap.add_argument('--out', default=str(HERE.parent.parent / 'paper/tvt_long/figures/analytic_model.pdf'))
     a = ap.parse_args()
     rep = json.loads(Path(a.report).read_text())
     plt.rcParams.update({'font.family': 'serif', 'font.size': 8})
