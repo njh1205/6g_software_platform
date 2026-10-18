@@ -500,6 +500,122 @@ def estimate_symbol_mi(
     return max(0.0, log_cardinality - penalty_sum / max(num_samples, 1))
 
 
+def estimate_bicm_gmi_block_from_received(
+    channel_block: np.ndarray,
+    snr_per_stream: float,
+    bits_per_symbol: int,
+    symbol_indices: np.ndarray,
+    received_samples: np.ndarray,
+    labeling: str = "gray_standard",
+) -> float:
+    """Estimate BICM-GMI for a small jointly detected MIMO block."""
+
+    channel_block = np.asarray(channel_block, dtype=complex)
+    symbol_indices = np.asarray(symbol_indices, dtype=int)
+    received_samples = np.asarray(received_samples, dtype=complex)
+    if channel_block.ndim != 2 or channel_block.shape[0] != channel_block.shape[1]:
+        raise ValueError("channel_block must be a square 2-D matrix.")
+    num_streams = channel_block.shape[1]
+    if symbol_indices.shape != received_samples.shape:
+        raise ValueError(
+            "received_samples must match symbol_indices shape for block detection: "
+            f"{received_samples.shape} != {symbol_indices.shape}."
+        )
+    if symbol_indices.ndim != 2 or symbol_indices.shape[1] != num_streams:
+        raise ValueError(
+            "symbol_indices do not match channel_block width: "
+            f"{symbol_indices.shape} vs {channel_block.shape}."
+        )
+
+    vector_symbols, vector_bits = enumerate_symbol_vectors(
+        bits_per_symbol,
+        num_streams,
+        labeling=labeling,
+    )
+    scaled_channel = np.sqrt(snr_per_stream) * channel_block
+    codewords = (scaled_channel @ vector_symbols.T).T
+
+    bit_masks = {}
+    for stream_idx in range(num_streams):
+        for bit_idx in range(bits_per_symbol):
+            bit_values = vector_bits[:, stream_idx, bit_idx]
+            mask_one = bit_values == 1
+            bit_masks[(stream_idx, bit_idx)] = (~mask_one, mask_one)
+
+    _, bits = get_constellation(bits_per_symbol, labeling=labeling)
+    transmitted_bits = bits[symbol_indices]
+    ideal_rate = float(num_streams * bits_per_symbol)
+    loss_sum = 0.0
+    total_samples = symbol_indices.shape[0]
+
+    for sample_idx in range(total_samples):
+        received = received_samples[sample_idx]
+        sample_bits = transmitted_bits[sample_idx]
+        distances = np.sum(np.abs(received[None, :] - codewords) ** 2, axis=1)
+
+        for stream_idx in range(num_streams):
+            for bit_idx in range(bits_per_symbol):
+                mask_zero, mask_one = bit_masks[(stream_idx, bit_idx)]
+                llr = stable_logsumexp(-distances[mask_one]) - stable_logsumexp(-distances[mask_zero])
+                bit_value = sample_bits[stream_idx, bit_idx]
+                signed_llr = (2 * bit_value - 1) * llr
+                loss_sum += stable_binary_logloss_from_signed_llr(signed_llr)
+
+    return max(0.0, ideal_rate - loss_sum / max(total_samples, 1))
+
+
+def estimate_bit_error_rate_block_from_received(
+    channel_block: np.ndarray,
+    snr_per_stream: float,
+    bits_per_symbol: int,
+    symbol_indices: np.ndarray,
+    received_samples: np.ndarray,
+    labeling: str = "gray_standard",
+) -> float:
+    """Estimate BER for a small jointly detected MIMO block."""
+
+    channel_block = np.asarray(channel_block, dtype=complex)
+    symbol_indices = np.asarray(symbol_indices, dtype=int)
+    received_samples = np.asarray(received_samples, dtype=complex)
+    if channel_block.ndim != 2 or channel_block.shape[0] != channel_block.shape[1]:
+        raise ValueError("channel_block must be a square 2-D matrix.")
+    num_streams = channel_block.shape[1]
+    if symbol_indices.shape != received_samples.shape:
+        raise ValueError(
+            "received_samples must match symbol_indices shape for block detection: "
+            f"{received_samples.shape} != {symbol_indices.shape}."
+        )
+    if symbol_indices.ndim != 2 or symbol_indices.shape[1] != num_streams:
+        raise ValueError(
+            "symbol_indices do not match channel_block width: "
+            f"{symbol_indices.shape} vs {channel_block.shape}."
+        )
+
+    symbols, bits = get_constellation(bits_per_symbol, labeling=labeling)
+    vector_symbols, vector_bits = enumerate_symbol_vectors(
+        bits_per_symbol,
+        num_streams,
+        labeling=labeling,
+    )
+    del symbols
+    scaled_channel = np.sqrt(snr_per_stream) * channel_block
+    codewords = (scaled_channel @ vector_symbols.T).T
+    transmitted_bits = bits[symbol_indices]
+    total_samples = symbol_indices.shape[0]
+    total_bits = int(total_samples * num_streams * bits_per_symbol)
+    bit_errors = 0
+
+    for sample_idx in range(total_samples):
+        received = received_samples[sample_idx]
+        distances = np.sum(np.abs(received[None, :] - codewords) ** 2, axis=1)
+        hard_index = int(np.argmin(distances))
+        bit_errors += int(
+            np.count_nonzero(vector_bits[hard_index] != transmitted_bits[sample_idx])
+        )
+
+    return float(bit_errors / max(total_bits, 1))
+
+
 def estimate_scalar_bicm_gmi(
     channel_gain: complex,
     snr_per_stream: float,

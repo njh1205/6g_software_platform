@@ -31,3 +31,7 @@ Thumbs.db
 /作业*/
 *.pt
 paper/tvt_short/revision_backups/
+
+# ---- local archive of removed bulk/personal content (not pushed) ----
+_archive_20261018/
+*.docx

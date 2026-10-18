@@ -9,8 +9,10 @@ try:
     from bicm_metrics import (
         estimate_bicm_gmi_sic_from_received,
         estimate_bicm_gmi_thp_from_received,
+        estimate_bicm_gmi_block_from_received,
         estimate_bit_error_rate_sic_from_received,
         estimate_bit_error_rate_thp_from_received,
+        estimate_bit_error_rate_block_from_received,
         estimate_scalar_bicm_gmi,
         get_constellation,
     )
@@ -22,8 +24,10 @@ except ModuleNotFoundError:
     from .bicm_metrics import (
         estimate_bicm_gmi_sic_from_received,
         estimate_bicm_gmi_thp_from_received,
+        estimate_bicm_gmi_block_from_received,
         estimate_bit_error_rate_sic_from_received,
         estimate_bit_error_rate_thp_from_received,
+        estimate_bit_error_rate_block_from_received,
         estimate_scalar_bicm_gmi,
         get_constellation,
     )
@@ -239,7 +243,9 @@ class MultiUserSimulationEnvironment:
         """Build the user-wise digital blocks in the paper form F_BB = [N_1 F_1, ..., N_K F_K]."""
 
         strategy = strategy.lower()
-        if strategy not in {"svd", "gmd", "ucd"}:
+        if strategy == "gp-cbd":
+            strategy = "cbd"
+        if strategy not in {"svd", "gmd", "ucd", "cbd"}:
             raise ValueError(f"Unsupported strategy: {strategy}")
 
         user_channels = np.asarray(user_channels, dtype=complex)
@@ -272,19 +278,28 @@ class MultiUserSimulationEnvironment:
                 f_k_local = gmd_block.p_gmd
                 q_local = gmd_block.q_gmd
                 r_local = gmd_block.r_gmd
-            else:
+            elif strategy == "ucd":
                 ucd_block = self.digital_precoder.design_ucd_transceiver_from_svd(
                     u_eff=u_eff,
                     v_eff=v_eff,
                     singular_values=singular_values,
                     snr_per_stream=snr_per_stream,
-                    # Original UCD uses alpha=L/SNR. Here snr_per_stream is SNR/(K*L),
-                    # so multiplying by K restores the per-user stream SNR SNR/L.
-                    alpha_override=1.0 / max(float(snr_per_stream) * self.num_users, 1e-12),
+                    # snr_per_stream is already the stream-level rho; MMSE-UCD uses alpha=1/rho.
+                    alpha_override=1.0 / max(float(snr_per_stream), 1e-12),
                 )
                 f_k_local = ucd_block.p_ucd
                 q_local = ucd_block.w_ucd
                 r_local = ucd_block.r_aug_ucd
+            else:
+                cbd_block = self.digital_precoder.design_cbd_transceiver_from_svd(
+                    u_eff=u_eff,
+                    v_eff=v_eff,
+                    singular_values=singular_values,
+                    snr_per_stream=snr_per_stream,
+                )
+                f_k_local = cbd_block.p_cbd
+                q_local = cbd_block.q_cbd
+                r_local = cbd_block.r_cbd
 
             user_blocks.append(n_k @ f_k_local)
             f_blocks.append(np.asarray(f_k_local, dtype=complex))
@@ -373,6 +388,152 @@ class MultiUserSimulationEnvironment:
             total_rate += float((logdet_total - logdet_interference) / np.log(2.0))
 
         return total_rate
+
+    def _contiguous_cbd_blocks(self, channel_matrix: np.ndarray, tol: float = 1e-9) -> list[np.ndarray]:
+        channel_matrix = np.asarray(channel_matrix, dtype=complex)
+        num_streams = channel_matrix.shape[1]
+        scale = max(float(np.linalg.norm(channel_matrix, "fro")), 1.0)
+        blocks = []
+        stream_idx = 0
+        while stream_idx < num_streams:
+            if (
+                stream_idx + 1 < num_streams
+                and abs(channel_matrix[stream_idx, stream_idx + 1]) > tol * scale
+            ):
+                blocks.append(np.array([stream_idx, stream_idx + 1], dtype=int))
+                stream_idx += 2
+            else:
+                blocks.append(np.array([stream_idx], dtype=int))
+                stream_idx += 1
+        return blocks
+
+    def evaluate_precoder_current_receiver_average_block_chain(
+        self,
+        user_channels: np.ndarray,
+        f_rf: np.ndarray,
+        f_bb: np.ndarray,
+        q_chains: list[np.ndarray],
+        r_chains: list[np.ndarray],
+        snr_per_stream: float,
+        bits_per_symbol: int,
+        sample_average,
+        labeling: str = "gray_standard",
+    ) -> ReceiverAverageEvaluation:
+        """Evaluate a CBD chain with small per-user block joint detection."""
+
+        del r_chains
+        symbols, _ = get_constellation(bits_per_symbol, labeling=labeling)
+        effective_channels = self.build_effective_channels(user_channels, f_rf)
+        user_blocks = self.split_user_blocks(f_bb)
+
+        leakage_matrix = np.zeros((self.num_users, self.num_users), dtype=float)
+        b_chains: list[list[np.ndarray]] = []
+        receiver_covariances: list[np.ndarray] = []
+        detection_blocks: list[list[np.ndarray]] = []
+        block_channels: list[list[np.ndarray]] = []
+        user_rho = []
+
+        for rx_user in range(self.num_users):
+            q_rx = np.asarray(q_chains[rx_user], dtype=complex)
+            user_b_blocks = []
+            for tx_user in range(self.num_users):
+                leakage_block = effective_channels[rx_user] @ user_blocks[tx_user]
+                leakage_matrix[rx_user, tx_user] = float(np.linalg.norm(leakage_block, "fro") ** 2)
+                user_b_blocks.append(q_rx.conj().T @ leakage_block)
+            b_chains.append(user_b_blocks)
+
+            noise_covariance = q_rx.conj().T @ q_rx
+            noise_covariance = (noise_covariance + noise_covariance.conj().T) / 2.0
+            receiver_covariances.append(noise_covariance)
+
+            desired_block = user_b_blocks[rx_user]
+            blocks = self._contiguous_cbd_blocks(desired_block)
+            detection_blocks.append(blocks)
+            whitened_blocks = []
+            rho_values = np.zeros(self.num_streams_per_user, dtype=float)
+            for block_indices in blocks:
+                block_covariance = noise_covariance[np.ix_(block_indices, block_indices)]
+                chol_block = np.linalg.cholesky(
+                    block_covariance + 1e-12 * np.eye(len(block_indices), dtype=complex)
+                )
+                channel_block = desired_block[np.ix_(block_indices, block_indices)]
+                whitened_channel = np.linalg.solve(chol_block, channel_block)
+                whitened_blocks.append(whitened_channel)
+                rho_values[block_indices] = (
+                    float(snr_per_stream) * np.abs(np.diag(whitened_channel)) ** 2
+                )
+            block_channels.append(whitened_blocks)
+            user_rho.append(np.maximum(rho_values, 1e-12))
+
+        desired_power = float(np.trace(leakage_matrix))
+        offdiag_power = float(np.sum(leakage_matrix) - desired_power)
+        offdiag_to_desired = offdiag_power / max(desired_power, 1e-12)
+
+        repeat_sum_rates = np.zeros(sample_average.num_repeats, dtype=float)
+        user_rate_accum = np.zeros(self.num_users, dtype=float)
+        user_ber_accum = np.zeros(self.num_users, dtype=float)
+        sqrt_snr = float(np.sqrt(snr_per_stream))
+
+        for repeat_idx, user_batches in enumerate(sample_average.batches):
+            transmitted_symbols = [symbols[batch.symbol_indices] for batch in user_batches]
+            for rx_user in range(self.num_users):
+                noise_stream = np.asarray(user_batches[rx_user].noise, dtype=complex)
+                noise_cov = receiver_covariances[rx_user]
+                chol_noise = np.linalg.cholesky(
+                    noise_cov + 1e-12 * np.eye(noise_cov.shape[0], dtype=complex)
+                )
+                received = noise_stream @ chol_noise.T
+                for tx_user in range(self.num_users):
+                    received += sqrt_snr * (
+                        transmitted_symbols[tx_user] @ b_chains[rx_user][tx_user].T
+                    )
+
+                user_rate_value = 0.0
+                user_ber_weighted = 0.0
+                for block_idx, block_indices in enumerate(detection_blocks[rx_user]):
+                    block_covariance = noise_cov[np.ix_(block_indices, block_indices)]
+                    chol_block = np.linalg.cholesky(
+                        block_covariance + 1e-12 * np.eye(len(block_indices), dtype=complex)
+                    )
+                    received_block = np.linalg.solve(
+                        chol_block,
+                        received[:, block_indices].T,
+                    ).T
+                    symbol_block = user_batches[rx_user].symbol_indices[:, block_indices]
+                    rate_value = estimate_bicm_gmi_block_from_received(
+                        channel_block=block_channels[rx_user][block_idx],
+                        snr_per_stream=snr_per_stream,
+                        bits_per_symbol=bits_per_symbol,
+                        symbol_indices=symbol_block,
+                        received_samples=received_block,
+                        labeling=labeling,
+                    )
+                    ber_value = estimate_bit_error_rate_block_from_received(
+                        channel_block=block_channels[rx_user][block_idx],
+                        snr_per_stream=snr_per_stream,
+                        bits_per_symbol=bits_per_symbol,
+                        symbol_indices=symbol_block,
+                        received_samples=received_block,
+                        labeling=labeling,
+                    )
+                    user_rate_value += rate_value
+                    user_ber_weighted += ber_value * len(block_indices)
+
+                repeat_sum_rates[repeat_idx] += user_rate_value
+                user_rate_accum[rx_user] += user_rate_value
+                user_ber_accum[rx_user] += user_ber_weighted / self.num_streams_per_user
+
+        user_bit_error_rates = user_ber_accum / sample_average.num_repeats
+        return ReceiverAverageEvaluation(
+            sum_rate=float(np.mean(repeat_sum_rates)),
+            sum_rate_std=float(np.std(repeat_sum_rates)),
+            bit_error_rate=float(np.mean(user_bit_error_rates)),
+            user_rates=user_rate_accum / sample_average.num_repeats,
+            user_bit_error_rates=user_bit_error_rates,
+            user_rho=user_rho,
+            leakage_matrix=leakage_matrix,
+            offdiag_to_desired=offdiag_to_desired,
+        )
 
     def evaluate_precoder_current_receiver_average_fixed_chain(
         self,

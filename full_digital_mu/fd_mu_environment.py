@@ -182,6 +182,30 @@ class FullyDigitalMuMimoBicmEnvironment:
             labeling=labeling,
         )
 
+    def evaluate_cbd_precoder_current_receiver_average_block_chain(
+        self,
+        user_channels: np.ndarray,
+        f: np.ndarray,
+        q_chains: list[np.ndarray],
+        r_chains: list[np.ndarray],
+        snr_per_stream: float,
+        bits_per_symbol: int,
+        sample_average,
+        labeling: str = "gray_standard",
+    ):
+        """Evaluate the full-digital CBD chain with small block joint detection."""
+        return self.core.evaluate_precoder_current_receiver_average_block_chain(
+            user_channels=np.asarray(user_channels, dtype=complex),
+            f_rf=self.identity_precoder(),
+            f_bb=np.asarray(f, dtype=complex),
+            q_chains=q_chains,
+            r_chains=r_chains,
+            snr_per_stream=snr_per_stream,
+            bits_per_symbol=bits_per_symbol,
+            sample_average=sample_average,
+            labeling=labeling,
+        )
+
     def build_projected_bd_precoder(
         self,
         user_channels: np.ndarray,

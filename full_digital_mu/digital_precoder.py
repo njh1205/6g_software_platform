@@ -35,6 +35,14 @@ class GMDTransceiverBlock:
     r_gmd: np.ndarray
 
 
+@dataclass(frozen=True)
+class CBDTransceiverBlock:
+    p_cbd: np.ndarray
+    q_cbd: np.ndarray
+    r_cbd: np.ndarray
+    active_count: int
+
+
 class DigitalStructuredPrecoder:
     """
     Structured digital precoder on the per-user reduced channel.
@@ -54,6 +62,7 @@ class DigitalStructuredPrecoder:
         self.num_streams = num_streams
         self.ucd_waterfill = bool(ucd_waterfill)
         self.ucd_min_power_loading = float(ucd_min_power_loading)
+        self.cbd_pair_threshold = 1.7
 
     def design_precoder(
         self,
@@ -220,6 +229,34 @@ class DigitalStructuredPrecoder:
             r_gmd=np.asarray(r_gmd, dtype=complex),
         )
 
+    def design_cbd_transceiver_from_svd(
+        self,
+        u_eff: np.ndarray,
+        v_eff: np.ndarray,
+        singular_values: np.ndarray,
+        snr_per_stream: float,
+    ) -> CBDTransceiverBlock:
+        """Build the GP-CBD paired block decomposition from the MATLAB reference."""
+
+        singular_values = np.asarray(singular_values, dtype=float)
+        num_streams = len(singular_values)
+        active_count = self._select_cbd_active_count(
+            singular_values=singular_values,
+            snr_per_stream=snr_per_stream,
+        )
+        q_cbd, r_cbd, p_cbd = self._apply_gp_cbd_factors(
+            left_basis=u_eff[:, :num_streams],
+            right_basis=v_eff[:, :num_streams],
+            singular_values=singular_values,
+            active_count=active_count,
+        )
+        return CBDTransceiverBlock(
+            p_cbd=np.asarray(p_cbd, dtype=complex),
+            q_cbd=np.asarray(q_cbd, dtype=complex),
+            r_cbd=np.asarray(r_cbd, dtype=complex),
+            active_count=active_count,
+        )
+
     def design_ucd_transceiver_from_svd(
         self,
         u_eff: np.ndarray,
@@ -337,6 +374,94 @@ class DigitalStructuredPrecoder:
             right_basis=right_basis,
             singular_values=singular_values,
         )
+
+    def _select_cbd_active_count(
+        self,
+        singular_values: np.ndarray,
+        snr_per_stream: float,
+    ) -> int:
+        stream_snr = np.maximum(np.asarray(singular_values, dtype=float) ** 2, 1e-12)
+        stream_snr = stream_snr * max(float(snr_per_stream), 0.0)
+        if stream_snr.size < 2:
+            return int(stream_snr.size)
+
+        for count in range(stream_snr.size, 0, -1):
+            paired_product = float(stream_snr[0] * stream_snr[count - 1])
+            if paired_product >= self.cbd_pair_threshold:
+                return count
+        return 1
+
+    def _apply_gp_cbd_factors(
+        self,
+        left_basis: np.ndarray,
+        right_basis: np.ndarray,
+        singular_values: np.ndarray,
+        active_count: int,
+        tol: float = 1e-12,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        singular_values = np.asarray(singular_values, dtype=float)
+        num_streams = len(singular_values)
+        q_mat = np.asarray(left_basis[:, :num_streams], dtype=complex).copy()
+        p_mat = np.asarray(right_basis[:, :num_streams], dtype=complex).copy()
+        d = singular_values.copy()
+
+        count = int(np.clip(active_count, 1, num_streams))
+        if count % 2 == 0:
+            row1 = list(range(0, count // 2))
+            row2 = list(range(count - 1, count // 2 - 1, -1))
+            permutation = [value for pair in zip(row1, row2) for value in pair]
+            permutation.extend(range(count, num_streams))
+        else:
+            row1 = list(range(0, (count + 1) // 2))
+            row2 = list(range(count - 1, (count + 1) // 2 - 1, -1))
+            extra = count
+            if extra < num_streams and extra not in row1 and extra not in row2:
+                row2.append(extra)
+            permutation = [value for pair in zip(row1, row2) for value in pair]
+            permutation.extend(idx for idx in range(num_streams) if idx not in permutation)
+
+        permutation = permutation[:num_streams]
+        q_mat = q_mat[:, permutation]
+        p_mat = p_mat[:, permutation]
+        d = d[permutation]
+
+        for idx in range(0, max(count - 1, 0), 2):
+            delta1 = float(d[idx])
+            delta2 = float(d[idx + 1])
+            sigma_bar = float(np.sqrt(max(delta1 * delta2, tol)))
+            total_delta = delta1 + delta2
+
+            if abs(delta1 - delta2) <= tol or total_delta <= tol:
+                cosine = 1.0
+                sine = 0.0
+            else:
+                frac = (delta1 - sigma_bar) / (delta1 - delta2)
+                sine_arg = frac * (delta1 + sigma_bar) / total_delta
+                cosine_arg = (1.0 - frac) * (delta2 + sigma_bar) / total_delta
+                sine = float(np.sqrt(max(sine_arg, 0.0)))
+                cosine = float(np.sqrt(max(cosine_arg, 0.0)))
+
+            d[idx + 1] = delta1 * delta2 / max(sigma_bar, tol)
+            pair = [idx, idx + 1]
+            g1 = np.array([[cosine, -sine], [sine, cosine]], dtype=float)
+            p_mat[:, pair] = p_mat[:, pair] @ g1
+
+            g2 = (1.0 / max(sigma_bar, tol)) * np.array(
+                [
+                    [cosine * delta1, -sine * delta2],
+                    [sine * delta2, cosine * delta1],
+                ],
+                dtype=float,
+            )
+            q_mat[:, pair] = q_mat[:, pair] @ g2
+
+        reduced_channel = (
+            left_basis[:, :num_streams]
+            @ np.diag(singular_values)
+            @ right_basis[:, :num_streams].conj().T
+        )
+        r_mat = q_mat.conj().T @ reduced_channel @ p_mat
+        return q_mat, np.asarray(r_mat, dtype=complex), p_mat
 
     def _apply_original_gmd_factors(
         self,
