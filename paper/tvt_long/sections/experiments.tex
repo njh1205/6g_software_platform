@@ -47,58 +47,6 @@ $\RawGmdA$, $\RawGmdB$, $\RawGmdC$ at $(M,d)=(16,4),(256,4),(64,2)$,
 against the derived $\EtaA$, $\EtaB$, $\EtaC$, $\EtaD$ (worst relative deviation
 $0.8\%$, at the smallest constellation).
 
-With $\gamma^{\rm gmd}_k=\rho g_k/\eta$ and, from Lemma~2,
-$\gamma^{\rm ucd}_k=\big[\big(\prod_i(1+\rho\lambda_{k,i})\big)^{1/d}-1\big]/\eta$,
-the branch rates are
-\begin{align}
- R_{\rm SVD}(\rho)&=Tm-\sum_{k,i}D^{\rm fin}_M(\rho\lambda_{k,i}),\label{eq:ratesvd}\\
- R_{\rm THP}(\rho)&=Tm-d\sum_{k}D^{\rm mod}_M(\gamma^{\bullet}_k(\rho)).\label{eq:ratethp}
-\end{align}
-Equations \eqref{eq:ratesvd}--\eqref{eq:ratethp} are the whole model: block-diagonalisation
-removes inter-user interference, the parallel branch leaves the streams independent,
-and THP removes the strictly triangular part, so each branch is a bank of scalar
-bit-metric channels whose only coupling is the shared waveform budget $\eta$.
-\textbf{Proposition 2 (high-SNR branch ordering).} \emph{Under the equal-output
-reference of Lemma~2, the equalized branch serves every stream of user $k$ at
-$\gamma^{\bullet}_k\in[\rho g_k/\eta,\ u_{k,\rm eq}/\eta]$ with
-$u_{k,\rm eq}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$, while the parallel
-branch serves stream $i$ at $\rho\lambda_{k,i}$.  Lemma~2 with the bounded
-geometric transfer
-\begin{equation}
- u_{k,\rm eq}\;\ge\;\rho g_k\;\ge\;\rho\min_i\lambda_{k,i},
- \label{eq:sinr-order}
-\end{equation}
-holds for every $\rho$, with equality only for a flat spectrum, so the equalized
-worst stream is never weaker than the parallel worst stream up to the shared
-waveform calibration $\eta$.  Because the bit-metric deficit decreases in its
-argument and its high-SNR asymptote decays exponentially, whenever
-$g_k>\eta\min_i\lambda_{k,i}$ the parallel deficit is dominated by the weakest
-stream while the equalized deficit is that of $d$ equal streams, and
-$dD^{\rm mod}_M(\rho g_k/\eta)\le D^{\rm fin}_M(\rho\min_i\lambda_{k,i})$ for all
-sufficiently large $\rho$; hence $R_{\rm THP}\ge R_{\rm SVD}$ at high SNR.  The
-near-flat complementary regime $g_k\le\eta\min_i\lambda_{k,i}$ is the degenerate
-case characterized by Corollary~2.}
-\begin{proof}
-Write $\prod_i(1+\rho\lambda_{k,i})=\sum_{j=0}^{d}\rho^{j}e_j$, where $e_j$ is
-the $j$-th elementary symmetric sum of the $\lambda_{k,i}$.  Each $j$-fold
-product contains every $\lambda_{k,i}$ exactly $\binom{d-1}{j-1}$ times, so
-AM--GM over the $\binom dj$ products gives
-$e_j\ge\binom dj(\prod_i\lambda_{k,i})^{j/d}=\binom dj g_k^{j}$, and therefore
-$\prod_i(1+\rho\lambda_{k,i})\ge\sum_j\binom dj(\rho g_k)^{j}=(1+\rho g_k)^d$,
-which is the first inequality of \eqref{ap:eq:pn-sinr-order}; the second is the
-ordinary AM--GM applied to $g_k^d=\prod_i\lambda_{k,i}$.  At the Alvarado
-deficit asymptote $D_M(\gamma)\sim c_M\gamma^{-1/2}e^{-\delta_M^2\gamma/4}$
-(the folded receiver carries the same exponent up to the boundary-count factor
-$L/(L-1)$), the ratio of the two sides of \eqref{ap:eq:pn-deficit-order} behaves as
-$\exp\!\big(\rho\delta_M^2(g_k/\eta-\min_i\lambda_{k,i})/4\big)$, which diverges
-in $\rho$ when $g_k>\eta\min_i\lambda_{k,i}$ and overcomes the fixed factor $d$;
-the remaining $d-1$ parallel terms carry larger spectral ratios and decay faster
-still.
-\end{proof}
-The condition $g_k>\eta\min_i\lambda_{k,i}$ is mild because $\eta-1=(d-1)/(d(M-1))$ is of order
-$1/M$; it binds only for a spectrum flat within $1+O(1/M)$, the degenerate regime of
-Corollary~2 (Appendix~\ref{ap:pn:highsnr}).
-
 \textbf{Deficit coefficients.}  The quadrature confirms \eqref{eq:cratio} exactly: the measured
 $C_{\rm mod}/C_{\rm fin}$ equals $L/(L-1)$ to eight digits at $M=16,64,256$
 ($\CRatioA$, $\CRatioB$, $\CRatioC$), and $C_{\rm mod}$ approaches
@@ -127,9 +75,9 @@ its inputs are physical ($\lambda_{k,i}$, $M$, $d$, $K$).
 
 \begin{table*}[t]
 \centering\caption{Threshold error and policy regret per configuration, UCD-THP branch, $100$ held-out CDL-A groups each.
-``Closed form'' is \eqref{eq:closedform} alone; ``deployed'' is the closed form plus five safeguarded Newton steps on the exact
-deficit equation \eqref{eq:phi}. Learned rules are frozen at $(M,d,K)=(64,4,8)$ and are marked n/a when their input dimension does not exist.
-Regret is $\mathrm{mean}_{\rm grid}[\max(R_{\rm SVD},R_{\rm THP})-R_{\rm selected}]$ in bit/s/Hz.}
+``Closed form'' is \eqref{eq:closedform}; ``deployed'' adds five safeguarded Newton steps on \eqref{eq:phi}.  Learned rules are frozen
+at $(M,d,K)=(64,4,8)$; regret is
+$\mathrm{mean}_{\rm grid}[\max(R_{\rm SVD},R_{\rm THP})-R_{\rm selected}]$ in bit/s/Hz.}
 \label{tab:transfer}
 \input{transfer_table}
 \end{table*}
@@ -158,8 +106,7 @@ $\SlopeMain$ bit/s/Hz per dB, so Proposition~1 predicts $\ERcMain$ dB, which is 
 measured MAE.  Second, when the reference Monte Carlo is increased sixteenfold
 ($1024\times4$ symbols, $40$ channels), the analytical MAE falls from
 $\BrentMaeMain$ to $\HighMcBrent$ dB while the expert, whose labels are the coarse
-crossings, stays at $\HighMcNn$ dB (archived independent-Monte-Carlo check).  A
-regressor cannot be more accurate than its labels; the deficit model has no labels.
+crossings, stays at $\HighMcNn$ dB (archived independent-Monte-Carlo check).  A regressor cannot beat its labels; the deficit model has none.
 
 \subsection{Generalization across channel models and array sizes}
 The closed form is a function of the reduced spectrum only, so it transfers to any
@@ -170,12 +117,9 @@ Rayleigh ($K{=}8,N_t{=}64,N_{\rm RF}{=}32$), CDL-A at a larger array
 reports the simulated crossing and the deployed predictor's error on each.
 
 \begin{table}[t]
-\centering\caption{Generalization of the training-free threshold.  Perfect CSI,
-held-out test split of each pool; MAE of the closed form plus five safeguarded
-Newton steps against the simulated receiver crossing.  CDL-C produces no upward
-crossing inside $[5,35]$ dB: its strong line-of-sight component keeps the parallel
-branch ahead throughout, i.e.\ the switching problem is degenerate and the correct
-policy is constant-SVD.}
+\centering\caption{Generalization of the training-free threshold (perfect CSI, held-out split;
+MAE of the closed form plus five Newton steps).  CDL-C has no crossing in $[5,35]$~dB: the correct
+policy is constant SVD.}
 \label{tab:gen}\scriptsize
 \setlength{\tabcolsep}{3pt}\begin{tabular}{lcccc}
 \hline
@@ -189,18 +133,11 @@ CDL-C, $N_t{=}64$ & --- & 0.00 & --- & ---\\
 \end{tabular}
 \end{table}
 
-Two observations bound the method's domain honestly.  First, the predictor's
-accuracy is essentially array- and correlation-insensitive (0.06--0.10 dB), because
-both the model and the closed form consume only the reduced spectrum; the Rayleigh
-case is slightly worse only because its crossing sits $6$ dB higher, where the
-deficit tables' relative resolution is coarser.  Second, the \emph{value} of
-switching is channel-dependent: on Rayleigh the always-SVD and always-THP policies
-incur $0.30$ and $11.60$ bit/s/Hz mean regret respectively (on CDL-A Nt=128:
-$1.11$ and $7.42$), so the crossing is real and expensive to miss wherever the
-multipath is rich enough that the two branches' deficits become comparable; on
-strong-LOS CDL-C the branches never cross in the operating window and no adaptive
-rule is needed.  The contribution is therefore a \emph{decision rule that is exact
-wherever the decision matters}, not a claim that every channel needs switching.
+Accuracy is array- and correlation-insensitive ($0.06$--$0.10$~dB), because both the model and the
+closed form consume only the reduced spectrum.  The value of switching is channel-dependent: on
+Rayleigh the always-SVD and always-THP policies incur $0.30$ and $11.60$ bit/s/Hz mean regret
+($1.11$ and $7.42$ at $N_t{=}128$), while on strong-LOS CDL-C the branches never cross and no rule is
+needed.
 \subsection{Equal-power optimality of the uniform branch}
 \label{sec:optexp}
 Proposition~3 is tested on the archived CDL-A reduced spectra of the same front end
@@ -231,15 +168,12 @@ the point at which equalization of the reduced channel becomes provably sum-opti
 selector's threshold inherits that reading.
 
 \begin{table}[t]
-\centering\caption{Equal-power optimality on the archived CDL-A spectra ($\EpoChan$ channels,
-$K{=}8$, $d{=}4$, $\EpoRot$ Haar rotations per user, exact deficits, $5$--$35$~dB).
-$\gamma_{\rm cvx}$: largest per-stream SNR at which the convexity certificate $m^2+m'$ of
-\eqref{ap:eq:phipp} still fails.  Onset: smallest total SNR above which no rotation beats the uniform
-diagonal in sum payload, for the ZF (GMD) and MMSE-feedback (UCD) families.  Crossing: median model
-crossing of \eqref{eq:ratesvd}--\eqref{eq:ratethp} on the same spectra.  Max violation: largest sum
-payload by which any rotation beats the uniform diagonal at $5$~dB, bits per user.  UCD$-$WF:
-uniform equal-power payload minus finite-alphabet water-filling at $\ge25$~dB, bits per user;
-negative means water-filling is better.}
+\centering\caption{Equal-power optimality on the archived CDL-A spectra ($K{=}8$, $d{=}4$,
+$\EpoRot$ Haar rotations per user, exact deficits, $5$--$35$~dB).  $\gamma_{\rm cvx}$: largest
+per-stream SNR at which the convexity certificate in Appendix~\ref{ap:pn:optimal} fails.  Onset:
+smallest total SNR at which no rotation beats the uniform diagonal in sum payload.  Crossing: median
+model crossing.  Violation: largest sum-payload deficit of the uniform diagonal at $5$~dB.
+UCD$-$WF: uniform minus equal-power water-filling at $\ge25$~dB, bits per user.}
 \label{tab:opt}\scriptsize
 \input{optimality_table}
 \end{table}
@@ -310,9 +244,8 @@ front end they follow; the decision between them is about data availability and
 configuration transfer, not about $100\ \mu$s.
 
 \begin{table}[t]
-\centering\caption{Matched batch-one cost on one pinned Xeon core, reference
-configuration. MAE/regret: archived $200$-channel test set, UCD branch, $2.5$-dB
-reference grid. The shared $\FrontMs$-ms front end is excluded.}
+\centering\caption{Batch-one cost on one pinned Xeon core, reference configuration; MAE/regret on
+the archived $200$-channel test set, UCD branch.  The shared $\FrontMs$-ms front end is excluded.}
 \label{tab:bench}\scriptsize
 \input{selector_table}
 \end{table}

@@ -578,26 +578,17 @@ the measured slope of $2.6$ bit/s/Hz per dB.
 
 \subsection{What is not claimed}
 \label{ap:pn:scope}
-The deficit balance models each branch as a bank of independent scalar bit-metric
-channels.  That is exact for the parallel branch (block diagonalization removes
-inter-user interference and the streams are orthogonal) and it is an approximation for
-the THP branch: it presumes the strictly triangular part is pre-cancelled, the folded
-noise is the only impairment, and the receiver's replica radius and LLR scaling are the
-implemented ones.  Where the implemented UCD chain leaves an uncancelled triangular
-residual---measured as \texttt{tri\_res}, $1.9\times10^{-2}$ at the reference crossing
-versus $<10^{-15}$ for GMD---the model absorbs it through the MMSE-feedback equal SINR
-of Lemma~2 rather than through an extra fitted term; adding an explicit
-residual-as-noise factor $\gamma/(1+\gamma\,\texttt{tri\_res}^2)$ changes the reference
-configuration MAE from $0.068$ to $0.144$ dB and is therefore \emph{not} used.  No
-claim of RF optimality, of a global single-crossing theorem over all channels, or of
-exact finite-SNR ordering of the two decompositions is made; the high-SNR ordering of
-the two branches is the asymptotic, model-level statement of Proposition~2 of the
-main text (proved in Section~\ref{ap:pn:highsnr}) under the weakest-stream-dominance
-condition $g_k>\eta\min_i\lambda_{k,i}$, not an assertion about every channel
-realization or every SNR.  Imperfect CSI is out of
-scope here for a specific reason: the folded receiver's LLR scaling must be calibrated
-against the estimation-error distribution before a deficit model can be trusted, and
-that calibration is a separate measurement.
+The THP branch is modeled as independent scalar bit-metric channels with the strictly
+triangular part pre-cancelled: exact for the parallel branch, approximate for the THP
+branch.  The residual triangular interference measured in the implemented UCD chain
+(\texttt{tri\_res}$=1.9\times10^{-2}$ at the crossing versus $<10^{-15}$ for GMD) is
+absorbed by the MMSE-feedback equal SINR of Lemma~2; an explicit residual-as-noise
+factor degrades the reference MAE from $0.068$ to $0.144$~dB and is not used.  No claim
+is made of RF optimality, of a global single-crossing theorem, or of exact finite-SNR
+ordering of the two decompositions: the high-SNR ordering (Proposition~2) is
+asymptotic under $g_k>\eta\min_i\lambda_{k,i}$.  Imperfect CSI is out of scope because
+the folded receiver's LLR scaling must be calibrated against the estimation-error
+distribution first.
 
 \subsection{Implementation checks and scope}
 All code is in \texttt{experiments/gen\_sweep/}: the exact deficit quadrature
