@@ -29,42 +29,32 @@
 \author{Anonymous Author(s)}
 \begin{document}\maketitle
 \begin{abstract}
-Finite-alphabet multiuser hybrid precoding switches between energy-concentrating SVD
-transmission at low SNR and equalized GMD/UCD transmission with Tomlinson--Harashima
-precoding at high SNR, so an adaptive transmitter must produce the
-\emph{channel-dependent} crossing point online.  This paper derives that crossing
-instead of learning it.  We model each branch as a bank of scalar bit-metric channels
-whose payload deficit is evaluated by an exact constellation quadrature---for the
-ordinary Gray constellation in the parallel branch and for the folded periodic
-constellation of the implemented THP receiver---and we derive the two constants that
-couple the branches: the THP folding-power penalty
-$\eta=1+(d-1)/[d(M-1)]$ and the folded-to-finite deficit coefficient ratio
-$L/(L-1)$, whose per-neighbour value $\pi/\ln2$ follows from a Beta-function
-identity.  Balancing the two high-SNR asymptotes gives a closed-form threshold in the
-reduced-channel spectrum, which also supplies the bracket for five safeguarded Newton
-steps on the exact equation.  On held-out CDL-A groups with a shared phase-extraction
-RF front end and full receive-space block diagonalization, the model reproduces the
-physical receiver rate to $\RateModelSvdMax$ bit/s/Hz (SVD) and reproduces the
-crossing to $\BrentMaeMain$ dB at $(M,d,K)=(64,4,8)$, $\TauMA$ dB configuration at
-$M=16$, $\TauML$ dB at $M=256$, and to $\BrentMaeGmd$ dB for the GMD branch, with the
-same code and the same constants in every case.  Against a sixteenfold larger
-Monte-Carlo reference the threshold error falls to $\HighMcBrent$ dB, i.e.\ to the
-resolution of the reference itself.  A frozen width-$32$ spectral attention expert is
-comparable at its training configuration ($\ArchNnMae$ dB) but degrades to
-$\NnTransferA$--$\NnTransferB$ dB when only the modulation order changes and is
-structurally inapplicable when $Kd$ changes; a frozen two-parameter regression
-degrades to $\OlsTransferA$--$\OlsTransferB$ dB.  Measured on one pinned core, the
-closed form takes $\ClosedFormUs\,\mu$s and the deployed predictor $\FastMs$ ms,
-against $\AIThirtyTwoMs$ ms for the expert, $\FrontMs$ ms for the shared front end
-and $\MCSec$ s for receiver-faithful bisection, with $\TableBuildS$ s of offline
-quadrature instead of $\LabelCoreHours$ core-hours of labels plus training.  Where the
-two branches become degenerate ($d=2$) the crossing is ill-conditioned; we report the
-local slope with every threshold error, because a multi-dB error there costs
-$\RegretDTwo$ bit/s/Hz of regret.
+Finite-alphabet multiuser hybrid precoding must choose, per scheduling instant and per
+channel, between energy-concentrating parallel singular-value decomposition (SVD)
+transmission and equalized transmission with geometric-mean decomposition (GMD) or uniform
+channel decomposition (UCD) and Tomlinson--Harashima precoding.  The rate crossing that
+separates the two regimes depends on the channel, on the modulation and on the receiver's
+bit metric, and is normally obtained by running both receivers repeatedly or by training a
+selector tied to one configuration.  This paper derives that crossing in closed form instead
+of searching or learning it.  Each branch is modeled as a bank of scalar bit-metric channels whose payload deficit is
+computed by an exact constellation quadrature; balancing the two high-SNR deficit asymptotes
+yields a threshold that is an explicit function of the reduced-channel spectrum, with every
+constant derived and none fitted.  The equalized branch is also shown to be optimal within the
+equal-power family the transmitter implements: no unitary rotation raises its worst-stream
+signal-to-noise ratio, and above a derived convexity threshold none raises its sum payload, while
+below that threshold the ordering inverts, which is the mechanism of the crossing.  On held-out
+Third Generation Partnership Project clustered delay line A channels the model reproduces the
+simulated receiver rate to within 0.06 bit/s/Hz and predicts the crossing with 0.07 dB median
+error, transfers across modulation orders, stream and user counts with at most 0.10 dB error
+without refitting, and, under linear minimum mean-square error estimation, reduces the threshold
+bias from 2.4 dB to 0.8 dB.  Evaluating it costs microseconds per channel, three orders of
+magnitude below receiver-based bisection.
 \end{abstract}
 \begin{IEEEkeywords}
-Hybrid precoding, multiuser MIMO, BICM, GMD, UCD, Tomlinson--Harashima precoding,
-finite-alphabet capacity, threshold inference, complexity.
+Bit-interleaved coded modulation, clustered delay line channel, finite-alphabet capacity,
+geometric-mean decomposition, hybrid precoding, linear minimum mean-square error channel
+estimation, multiuser multiple-input multiple-output, singular-value decomposition,
+Tomlinson--Harashima precoding, uniform channel decomposition.
 \end{IEEEkeywords}
 
 \section{Introduction}
@@ -105,6 +95,17 @@ The contributions are:
 \item A closed-form switching threshold in the reduced spectrum plus its scaling laws
   (Theorem~1, Corollary~1), and a deployed predictor that uses the closed form as the
   bracket of five safeguarded Newton steps on the exact equation.
+\item An optimality result for the branch the selector switches \emph{to}
+  (Proposition~3, Section~\ref{sec:optimal}): within the equal-power family the chain can
+  realize, the uniform diagonalisation maximizes the worst-stream signal-to-noise ratio at
+  every signal-to-noise ratio and, above a derived convexity threshold of the per-stream
+  deficit in log-signal-to-noise ratio, the finite-alphabet sum payload as well.  Below that
+  threshold Jensen reverses and equalization is the worst choice, so the crossing is one
+  concave-to-convex transition of the same scalar deficit rather than a property of two
+  unrelated receivers.  Verified against $\EpoRot$ Haar-random rotations per user on
+  $\EpoChan$ archived channels (Section~\ref{sec:optexp}), including the honest scope: at
+  $M{=}256$ unequal power still buys $|\EpoWfHiC|$ bits per user at high signal-to-noise
+  ratio.
 \item A transfer study over $M\in\{16,64,256\}$, $d\in\{2,4\}$ and $K\in\{4,8\}$ with
   no refitting, against frozen learned selectors, with an explicit conditioning
   analysis that reports threshold error and rate regret together
@@ -121,10 +122,6 @@ analytical predictor, because the labels it is trained on are noisier than the m
 \input{sections/model}
 \input{sections/threshold}
 \input{sections/algorithms}
-\input{sections/comparator}
-\input{sections/csi}
-\input{sections/experiments}
-
 \begin{figure*}[t]\centering\includegraphics[width=\linewidth]{analytic_model.pdf}
 \caption{Left: modelled versus simulated payload rate of both branches for one
 held-out CDL-A group, reference configuration; the crossing of the two modelled curves
@@ -141,6 +138,10 @@ the analytical rules of Table~\ref{tab:bench} are compared with measured
 receiver-search and expert latencies rather than with estimates.}
 \label{fig:latency}\end{figure*}
 
+\input{sections/comparator}
+\input{sections/csi}
+\input{sections/experiments}
+
 \section{Conclusion}
 The SVD/THP switching threshold of a finite-alphabet multiuser hybrid transmitter is
 computable, not learnable, at perfect CSI: an exact folded-versus-finite deficit
@@ -154,8 +155,13 @@ LLR scaling, a different modulo radius, or estimation error that the reduced spe
 does not capture---and the natural combination is then analytical-plus-residual
 rather than end-to-end: the analytical root has a $\BrentMaeMain$ dB error budget to
 spend, and a residual regressor only has to model what the deficit balance misses.
-Extending the deficit tables to calibrated imperfect-CSI metrics and to time-varying
-reduced spectra is the immediate next step.
+The branch the threshold switches to is not merely the empirical winner: within the
+equal-power family the transmitter implements, the uniform diagonalisation is optimal for the
+worst stream at every SNR and for the sum payload above a derived convexity threshold, and the
+same convexity transition is what makes the parallel branch win below it.  Extending the deficit
+tables to per-stream anisotropic estimation error and to finite-alphabet power allocation on top
+of the uniform diagonalisation, which Table~\ref{tab:opt} shows is worth
+$|\EpoWfHiC|$ bits per user at $M{=}256$, is the immediate next step.
 
 \begin{appendices}
 \input{sections/appendix_zynq}

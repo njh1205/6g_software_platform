@@ -20,21 +20,14 @@ the finite axis.  Hence for the square constellation}
  \frac{C_{\rm mod}}{C_{\rm fin}}=\frac{L}{L-1}.
  \label{eq:cratio}
 \end{equation}
-\emph{Proof sketch.} For the nearest opposite-bit neighbour the matched LLR is
-Gaussian with mean $\mu=\gamma\delta_M^2$ and variance $\sigma^2=2\gamma\delta_M^2$,
-so $t=\mu/\sigma$ and $\sigma=2t$.  Writing $L=\mu+\sigma x$ and $x=-t+s$,
-\begin{equation*}
- \mathbb E\log\!\big(1+e^{-L}\big)=\frac{e^{-t^2/2}}{\sqrt{2\pi}\,\sigma}
- \int_{-\infty}^{\infty}\log\!\big(1+e^{-v}\big)e^{v/2}e^{-v^2/2\sigma^2}\,dv ,
-\end{equation*}
-after $v=\sigma s$.  As $\sigma\to\infty$ the last factor tends to one and the
-integral is $J(1/2)=\int_0^\infty\log(1+u)u^{-3/2}du=2\pi$, obtained by parts and
-the reflection identity $\int_0^\infty u^{s-1}/(1+u)\,du=\pi/\sin(\pi s)$.  With
-$Q(t)=e^{-t^2/2}(1+O(t^{-2}))/(\sqrt{2\pi}\,t)$ and $\sigma=2t$ the ratio tends to
-$\pi$ nats, i.e.\ $\pi/\ln2$ bits, per neighbour event.  Counting events per symbol
-gives $n_{\rm nb}$: a wrapped Gray axis has two opposite-bit neighbours for every
-symbol, a finite one has two for the $L-2$ interior symbols and one for each of the
-two edge symbols.  Two axes complete the square case.\hfill$\square$
+\emph{Proof (Appendix~\ref{ap:pn:coeff}, justifications in Appendix~\ref{ap:pn:rigor}).}  For the
+nearest opposite-bit neighbour the matched log-likelihood ratio is Gaussian with mean
+$\mu=\gamma\delta_M^2$ and variance $\sigma^2=2\gamma\delta_M^2$, so $t=\mu/\sigma$ and
+$\sigma=2t$; a change of variables and dominated convergence give
+$\mathbb E\log(1+e^{-L})/Q(t)\to J(1/2)/(\ln2\cdot2)=\pi/\ln2$ bits per neighbour event, with
+$J(1/2)=\int_0^\infty\log(1+u)u^{-3/2}du=2\pi$ by parts and the reflection identity.  A wrapped
+Gray axis has two opposite-bit neighbours per symbol and a finite axis $2(L-1)/L$; two axes give
+\eqref{eq:cratio}.\hfill$\square$
 
 The quadrature confirms \eqref{eq:cratio} exactly: the measured
 $C_{\rm mod}/C_{\rm fin}$ equals $L/(L-1)$ to eight digits at $M=16,64,256$
@@ -73,15 +66,20 @@ $(4\pi u)^{-1/2}$ factor of the two $Q$-asymptotes, gives the closed form}
  \hat\tau_{\rm cf}=10\log_{10}\frac{4T(M-1)u^\ast_0}{6}.
  \label{eq:closedform}
 \end{equation}
-\emph{Proof.} Each deficit is a positive decreasing function of $u$; by
-Lemma~4 the parallel branch decays at the rate $e^{-u\lambda_{\min}}$ and the THP
-branch at $e^{-ug_{\min}/\eta}$, and $g_{\min}/\eta>\lambda_{\min}$ whenever the
-spectrum of at least one user is non-flat, so $\Phi$ increases.  Existence and
-uniqueness of the root on the interval follow from $\Phi\to0^-$ as $u\to0$ with
-$R_{\rm SVD}>R_{\rm THP}$ there (AM--GM gives $\sum_i\lambda_{k,i}\ge dg_k$) and
-$\Phi\to+\infty$ as $u$ grows.  Substituting \eqref{eq:axis-asymp} into
-$\Phi=0$, taking logarithms and using $\sigma=2t$ cancels the $u$-dependent
-prefactor, which leaves \eqref{eq:closedform}.\hfill$\square$
+\emph{Proof (Appendix~\ref{ap:pn:thm1}).}  Both deficits are $C^1$ and strictly
+decreasing.  At $u\to0^+$, $\Phi(u)=-\kappa_1\frac{4u}{\delta_M^2}
+\big[\sum_{k,i}\lambda_{k,i}-d\sum_k g_k\big]+O(u^2)<0$ by AM--GM, so the parallel
+branch leads at low SNR.  At large $u$ both deficits vanish, and $\Phi$ does not diverge;
+what survives is its sign, because by Lemma~4 the parallel branch decays at the rate
+$e^{-u\lambda_{\min}}$ and the THP branch at $e^{-ug_{\min}/\eta}$ with
+$g_{\min}/\eta>\lambda_{\min}$ whenever one user's spectrum is non-flat, so
+$\Phi(u)>0$ for all large $u$ with one exponential rate on each side.  On the operating
+interval $\Phi'>0$, hence the sign change is a single crossing and the root is unique.
+Substituting \eqref{eq:axis-asymp} into $\Phi=0$, keeping the dominant stream and user
+and using $\sigma=2t$ cancels the $u$-dependent prefactor, which leaves
+\eqref{eq:closedform}; the discarded terms are bounded by
+$\ln(1+Te^{-u\Delta_\lambda\lambda_{\min}})$, which is why the closed form is reported
+as a scaling law and the exact root as the predictor.\hfill$\square$
 
 \textbf{Corollary 1 (scaling).} \emph{At a fixed reduced spectrum,
 $\hat\tau_{\rm cf}$ grows as $10\log_{10}(M-1)$ in the modulation order and as

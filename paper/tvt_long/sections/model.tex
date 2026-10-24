@@ -80,19 +80,51 @@ $dD^{\rm mod}_M(\rho g_k/\eta)\le D^{\rm fin}_M(\rho\min_i\lambda_{k,i})$ for al
 sufficiently large $\rho$; hence $R_{\rm THP}\ge R_{\rm SVD}$ at high SNR.  The
 near-flat complementary regime $g_k\le\eta\min_i\lambda_{k,i}$ is the degenerate
 case characterized by Corollary~2.}
-\emph{Proof:} \eqref{eq:sinr-order} is Lemma~2 plus AM--GM.  Writing
-$\prod_i(1+\rho\lambda_{k,i})=\sum_{j=0}^{d}\rho^{j}e_j(\lambda_{k,\cdot})$ and
-applying AM--GM to each $j$-fold product of the singular values gives
-$e_j(\lambda_{k,\cdot})\ge\binom dj g_k^{j}$, so
-$\prod_i(1+\rho\lambda_{k,i})\ge(1+\rho g_k)^d$ and
-$u_{k,\rm eq}\ge\rho g_k$; the left inequality is the arithmetic--geometric mean
-$g_k^d=\prod_i\lambda_{k,i}$.  At the Alvarado deficit asymptote
-$D_M(\gamma)\sim c_M\gamma^{-1/2}e^{-\delta_M^2\gamma/4}$ (same exponent for the
-folded receiver up to the boundary-count factor $L/(L-1)$), the worst-term ratio
-$D^{\rm fin}_M(\rho\min_i\lambda_{k,i})/D^{\rm mod}_M(\rho g_k/\eta)$ grows like
-$\exp\!\big(\rho\delta_M^2(g_k/\eta-\min_i\lambda_{k,i})/4\big)$, which diverges
-whenever $g_k>\eta\min_i\lambda_{k,i}$ and dominates the factor $d$.\hfill$\square$
+\emph{Proof (Appendix~\ref{ap:pn:highsnr}):} \eqref{eq:sinr-order} is Lemma~2 plus the
+Maclaurin--AM--GM bound $e_j\ge\binom dj g_k^{j}$ on the elementary symmetric sums; the deficit
+comparison then follows from Lemma~4's exponent $a=\delta_M^2/4$, since the worst-term ratio grows
+like $\exp(\rho a(g_k/\eta-\min_i\lambda_{k,i}))$ and dominates the factor $d$.\hfill$\square$
 
+
+\subsection{Equal-power optimality of the uniform branch}
+\label{sec:optimal}
+The two branches are not different hardware: both use the same RF stage, the same BD basis and the
+same equal per-stream budget $\rho$, and differ only in the unitary rotation $\boldsymbol\Phi$ applied
+to the SVD basis $\mathbf V_{k,d}$ of $\Gk$ and in the receiver that undoes the resulting triangular
+coupling.  With $\mathbf A_k=\Gk\mathbf V_{k,d}=\mathbf U_k\boldsymbol\Lambda_k^{1/2}$ and
+$\boldsymbol\Lambda_k^{1/2}\boldsymbol\Phi=\mathbf Q\mathbf R$, the family the chain can realize is
+\begin{equation}
+ \gamma_i^{\rm zf}=\frac{\rho}{\eta}|r_{ii}|^2,
+ \qquad
+ 1+\eta\gamma_i^{\rm mmse}=|r^{z}_{ii}|^2 ,
+ \label{eq:family}
+\end{equation}
+where the second line is the augmented QR of Lemma~2: $\boldsymbol\Phi=\mathbf I$ is the parallel
+branch, a constant $\mathbf R$-diagonal is GMD and a constant augmented diagonal is UCD.
+
+\textbf{Proposition 3 (equal-power optimality of the uniform diagonalisation).}
+\emph{For every unitary $\boldsymbol\Phi$ and every user $k$:
+(a) $\prod_i\gamma_i^{\rm zf}=(\rho g_k/\eta)^d$ and
+$\prod_i(1+\eta\gamma_i^{\rm mmse})=\prod_i(1+\rho\lambda_{k,i})$, independently of
+$\boldsymbol\Phi$;
+(b) hence $\min_i\gamma_i\le\bar\gamma_k$, with $\bar\gamma^{\rm zf}_k=\rho g_k/\eta$ and
+$\bar\gamma^{\rm mmse}_k=u_{k,\rm eq}/\eta$, with equality only for a constant diagonal, so GMD and
+UCD maximize the worst-stream payload $m-D^{\rm mod}_M(\min_i\gamma_i)$ at every SNR;
+(c) if $\phi(s)=D^{\rm mod}_M(e^s)$ is convex on the span of $\{\log\gamma_i\}$, then
+$\sum_iD^{\rm mod}_M(\gamma_i)\ge d\,D^{\rm mod}_M(\bar\gamma_k)$, so the uniform rotation also
+maximizes the sum payload, and in the nearest-neighbour regime the hypothesis is unconditional,
+$\phi''/\phi=a^2\gamma^2+\tfrac14+o(1)>0$ with $a=\delta_M^2/4$;
+(d) $u_{k,\rm eq}\ge\rho g_k$ by Proposition~2, so UCD dominates GMD in both criteria and is the
+optimal member of \eqref{eq:family} under equal power;
+(e) at low SNR $D=m-\kappa_1\gamma+O(\gamma^2)$ with $\kappa_1>0$ gives
+$\phi''(s)=-\kappa_1e^s+O(e^{2s})<0$, so Jensen reverses below a threshold $\gamma_{\rm cvx}(M)$ and
+equalization becomes the worst choice for the sum deficit.  The crossing of
+Section~\ref{sec:threshold} is this concave-to-convex transition of one scalar deficit: the parallel
+branch is the most spread member of the same equal-power family and the uniform branch its barycentre.}
+The proof is in Appendix~\ref{ap:pn:optimal}; $\gamma_{\rm cvx}$, the machine-precision check of (a)
+and the comparison against $\EpoRot$ Haar-random rotations per user are in
+Section~\ref{sec:optexp}.  The statement is scoped to the equal per-stream power the chain allocates,
+and unequal power is measured against it there rather than absorbed into it.
 
 \subsection{Validation against the physical receiver}
 Table~\ref{tab:ratemodel} compares \eqref{eq:ratesvd}--\eqref{eq:ratethp} with the

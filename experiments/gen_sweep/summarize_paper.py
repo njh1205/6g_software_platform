@@ -58,9 +58,20 @@ def main():
     m = 3.0
 
     def f(x, n=3):
-        return 'n/a' if x is None or (isinstance(x, float) and not math.isfinite(x)) else f'{x:.{n}f}'
+        if x is None or (isinstance(x, float) and not math.isfinite(x)):
+            return 'n/a'
+        out = f'{float(x):.{n}f}'
+        if out.lstrip('-').replace('.', '').strip('0') == '':
+            out = out.lstrip('-')          # never print -0.00
+        return out
 
     mac = {}
+    def sci(x, n=1):
+        if not x:
+            return 'n/a'
+        e = int(math.floor(math.log10(abs(x))))
+        return f'{x / 10 ** e:.{n}f}' + '\\times10^{' + str(e) + '}'
+
     # ---- eta and raw waveform ratios (Lemma 1) ----
     order = [(64, 4, 8), (16, 4, 8), (256, 4, 8), (64, 2, 8)]
     for i, key in enumerate(order):
@@ -118,7 +129,7 @@ def main():
     _mec = [v.get('model_err_at_crossing_bit', 0) for v in rs.values()
             if str(v.get('model_err_at_crossing_bit', '')) not in ('nan',)]
     mac['ModelErrAtCrossingWorst'] = f(max(_mec), 3) if _mec else 'n/a'
-    mac['TriGmd'] = '$<10^{-15}$'
+    mac['TriGmd'] = '<10^{-15}'
     mac['LabelCoreHours'] = f(3232.32 * 16 / 3600, 1)
     sweep_core_s = sum(r.get('elapsed_s', 0) * 64 for r in main_rep.get('runs', []))
     mac['SweepCoreHours'] = f(sweep_core_s / 3600, 1)
@@ -185,7 +196,8 @@ def main():
     mac['AIWideMs'] = f(lat_.get('attention128_batch1', {}).get('median_us', 0) / 1000, 3)
     mac['MCSec'] = f(tvt.get('bisection_median_s', 7.383), 3)
     # ---- branch gap and residuals ----
-    mac['TriUcd'] = '%.1e' % runs.get(C, {}).get('measured_tri_res_mean', {}).get('ucd', 0)
+    _tu = runs.get(C, {}).get('measured_tri_res_mean', {}).get('ucd', 0)
+    mac['TriUcd'] = sci(_tu) if _tu else 'n/a'
     # ================= tables =================
     lines = [r'\begin{tabular}{llcccccc}', r'\toprule',
              r'$M$ & $d$ & $K$ & ceiling & \multicolumn{2}{c}{mean model error} & per-channel MAE & high-MC MAE \\',
@@ -272,6 +284,64 @@ def main():
     sel.append('Receiver bisection (0.1 dB) & %s & -- & -- & 0 & none \\\\' % f(7383.0, 0))
     sel += [r'\bottomrule', r'\end{tabular}']
     (P / 'selector_table.tex').write_text('\n'.join(sel) + '\n')
+
+    # ---- equal-power optimality (Proposition 3) ----
+    epo = {}
+    for M in (16, 64, 256):
+        epo[M] = load(R / f'equal_power_optimality_M{M}.json', {})
+
+
+    def onset(e, tag):
+        per = e.get('rotation_optimality', {}).get(tag, {}).get('per_snr', {})
+        keys = sorted(per, key=float)
+        for k in keys:
+            if all(per[kk]['frac_rot_better_sum'] == 0.0 for kk in keys if float(kk) >= float(k)):
+                return float(k)
+        return None
+
+    sfx = {16: 'A', 64: 'B', 256: 'C'}
+    for M, e in epo.items():
+        if not e:
+            continue
+        cc = e.get('convexity_certificate', {})
+        mac['GcvxFin' + sfx[M]] = f(cc.get('gamma_cvx', {}).get('finite'), 2)
+        mac['GcvxMod' + sfx[M]] = f(cc.get('gamma_cvx', {}).get('folded'), 2)
+        mac['EpoOnsetZf' + sfx[M]] = f(onset(e, 'zf_sic'), 1)
+        mac['EpoOnsetMm' + sfx[M]] = f(onset(e, 'mmse_sic'), 1)
+        mac['EpoCross' + sfx[M]] = f(e.get('crossing_dB', {}).get('median'), 2)
+        low = sorted(e['rotation_optimality']['zf_sic']['per_snr'], key=float)[0]
+        mac['EpoViolLow' + sfx[M]] = f(max(
+            e['rotation_optimality'][t]['per_snr'][low]['max_sum_violation_bits']
+            for t in ('zf_sic', 'mmse_sic')), 2)
+        mac['EpoWfHi' + sfx[M]] = f(e['equal_power_vs_water_filling']['high_snr_mean_gap_bits'], 2)
+        mac['EpoWfLo' + sfx[M]] = f(e['equal_power_vs_water_filling']['low_snr_mean_gap_bits'], 2)
+    if epo.get(64):
+        e = epo[64]
+        mac['EpoInvZf'] = sci(e['invariant_max_rel_violation']['zf_sic_prod_r_ii_over_prod_lambda'])
+        mac['EpoInvMmse'] = sci(e['invariant_max_rel_violation']['mmse_sic_prod_1plus_over_det'])
+        mac['EpoRot'] = str(e['meta']['nrot'])
+        mac['EpoChan'] = str(e['meta']['channels'])
+        mac['EpoSnrs'] = str(len(e['meta']['snrs_dB']))
+        mac['EpoWorstViol'] = f(max(e['rotation_optimality'][t]['frac_rotations_better_worst_stream']
+                                    for t in ('zf_sic', 'mmse_sic')), 3)
+        cac = e.get('certificate_at_crossing', {})
+        mac['EpoParMin'] = f(cac.get('min_parallel_stream_snr_at_crossing'), 2)
+        mac['EpoParMed'] = f(cac.get('median_parallel_stream_snr_at_crossing'), 2)
+        mac['EpoThpMin'] = f(cac.get('min_thp_stream_snr_at_crossing'), 2)
+        mac['EpoHiGain'] = f(e['rotation_optimality']['mmse_sic']['high_snr_gain_over_best_rotation_bits'], 4)
+
+    opt = [r'\begin{tabular}{lccccccc}', r'\toprule',
+           r'$M$ & $\gamma_{\rm cvx}^{\rm fin}$ & $\gamma_{\rm cvx}^{\rm mod}$ & onset ZF (dB) & onset MMSE (dB) & crossing (dB) & max viol.\ @5 dB & UCD$-$WF @25 dB \\',
+           r'\midrule']
+    for M in (16, 64, 256):
+        x = sfx[M]
+        if mac.get('GcvxFin' + x, 'n/a') == 'n/a':
+            continue
+        opt.append('$%d$ & %s & %s & %s & %s & %s & %s & %s \\\\' % (
+            M, mac['GcvxFin' + x], mac['GcvxMod' + x], mac['EpoOnsetZf' + x],
+            mac['EpoOnsetMm' + x], mac['EpoCross' + x], mac['EpoViolLow' + x], mac['EpoWfHi' + x]))
+    opt += [r'\bottomrule', r'\end{tabular}']
+    (P / 'optimality_table.tex').write_text('\n'.join(opt) + '\n')
 
     txt = '% Automatically generated by experiments/gen_sweep/summarize_paper.py\n'
     txt += '\n'.join('\\newcommand{\\%s}{%s}' % (k, v) for k, v in sorted(mac.items())) + '\n'

@@ -51,6 +51,58 @@ the asymptote by the exact deficit removes the bias
 ($\BrentBiasMain$ dB at the reference configuration) and reduces the MAE by
 $\QProxyImprovement\times$.
 
+\subsection{Equal-power optimality of the uniform branch}
+\label{sec:optexp}
+Proposition~3 is tested on the archived CDL-A reduced spectra of the same front end
+($\EpoChan$ channels $\times K{=}8$ users $\times d{=}4$ streams, the $\lambda_{k,i}$ of
+\eqref{eq:ratesvd}) over the $5$--$35$~dB grid in $\EpoSnrs$ points, against $\EpoRot$ Haar-random
+unitary rotations per user and SNR, i.e.\ $3.3$ million rotation/stream comparisons per receiver
+family.  Every payload is the exact deficit quadrature of Section~\ref{sec:model}; no rate label and
+no fitted constant enters.
+
+The two invariants of part~(a) hold to $\EpoInvZf$ and $\EpoInvMmse$ relative violation, i.e.\ to
+round-off: a rotation redistributes the SNR product but cannot change it.  No rotation of either
+family beats the uniform worst stream in any of the
+$\EpoChan\times8\times\EpoRot\times\EpoSnrs$ comparisons ($\EpoWorstViol$ violations), which is the
+direct verification of the unconditional part~(b).
+
+Table~\ref{tab:opt} gives the conditional part.  Per modulation order it reports the convexity
+threshold $\gamma_{\rm cvx}$ of part~(e), the total-SNR onset above which no rotation beats the uniform
+diagonal in sum payload, and the model crossing of the two branches on the same spectra.  The onset and
+the crossing agree to within $2.5$~dB at every $M$, with the predicted ordering: below the crossing
+rotations beat the uniform diagonal by up to $\EpoViolLowB$ bits per user at $5$~dB, because spreading
+the SNR product over $d$ saturating streams is the worst use of it in the concave regime; above it the
+uniform diagonal beats all $\EpoRot$ rotations, by $\EpoHiGain$ bits per user on average over the best
+of them at $M{=}64$.  At the measured crossing the two branches sit on opposite sides of their own
+convexity thresholds: the uniform branch operates at $\gamma\ge\EpoThpMin$ against
+$\gamma_{\rm cvx}^{\rm mod}=\GcvxModB$, while the parallel branch's weakest stream is at $\EpoParMin$
+(median $\EpoParMed$) against $\gamma_{\rm cvx}^{\rm fin}=\GcvxFinB$.  The crossing is therefore also
+the point at which equalization of the reduced channel becomes provably sum-optimal, and the
+selector's threshold inherits that reading.
+
+\begin{table}[t]
+\centering\caption{Equal-power optimality on the archived CDL-A spectra ($\EpoChan$ channels,
+$K{=}8$, $d{=}4$, $\EpoRot$ Haar rotations per user, exact deficits, $5$--$35$~dB).
+$\gamma_{\rm cvx}$: largest per-stream SNR at which the convexity certificate $m^2+m'$ of
+\eqref{ap:eq:phipp} still fails.  Onset: smallest total SNR above which no rotation beats the uniform
+diagonal in sum payload, for the ZF (GMD) and MMSE-feedback (UCD) families.  Crossing: median model
+crossing of \eqref{eq:ratesvd}--\eqref{eq:ratethp} on the same spectra.  Max violation: largest sum
+payload by which any rotation beats the uniform diagonal at $5$~dB, bits per user.  UCD$-$WF:
+uniform equal-power payload minus finite-alphabet water-filling at $\ge25$~dB, bits per user;
+negative means water-filling is better.}
+\label{tab:opt}\footnotesize
+\input{optimality_table}
+\end{table}
+
+The last column states the cost of the equal-power scope instead of hiding it.  At low SNR equal power
+is not a compromise: it beats finite-alphabet water-filling by $\EpoWfLoB$ bits per user at $M{=}64$
+($\EpoWfLoA$ at $M{=}16$, $\EpoWfLoC$ at $M{=}256$), because water-filling switches weak streams off
+and a switched-off stream carries no payload.  At high SNR the ordering reverses and grows with the
+constellation: water-filling leads by $|\EpoWfHiB|$ bits per user at $M{=}64$ and by $|\EpoWfHiC|$ at
+$M{=}256$, where saturating a few strong streams beats equalizing eight bits per symbol across all of
+them.  Finite-alphabet power allocation on top of the uniform diagonalisation is the next lever and is
+orthogonal to the threshold derived here.
+
 \subsection{The learned expert at its own configuration}
 On the reference configuration the frozen width-$32$ expert reaches
 $\NnInDist$ dB MAE against the same $1.25$-dB reference, and the deployed
