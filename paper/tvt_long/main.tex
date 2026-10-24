@@ -29,26 +29,24 @@
 \author{Anonymous Author(s)}
 \begin{document}\maketitle
 \begin{abstract}
-Finite-alphabet multiuser hybrid precoding must choose, per scheduling instant and per
-channel, between energy-concentrating parallel singular-value decomposition (SVD)
-transmission and equalized transmission with geometric-mean decomposition (GMD) or uniform
-channel decomposition (UCD) and Tomlinson--Harashima precoding.  The rate crossing that
-separates the two regimes depends on the channel, on the modulation and on the receiver's
-bit metric, and is normally obtained by running both receivers repeatedly or by training a
-selector tied to one configuration.  This paper derives that crossing in closed form instead
-of searching or learning it.  Each branch is modeled as a bank of scalar bit-metric channels whose payload deficit is
-computed by an exact constellation quadrature; balancing the two high-SNR deficit asymptotes
-yields a threshold that is an explicit function of the reduced-channel spectrum, with every
-constant derived and none fitted.  The equalized branch is also shown to be optimal within the
-equal-power family the transmitter implements: no unitary rotation raises its worst-stream
-signal-to-noise ratio, and above a derived convexity threshold none raises its sum payload, while
-below that threshold the ordering inverts, which is the mechanism of the crossing.  On held-out
-Third Generation Partnership Project clustered delay line A channels the model reproduces the
-simulated receiver rate to within 0.06 bit/s/Hz and predicts the crossing with 0.07 dB median
-error, transfers across modulation orders, stream and user counts with at most 0.10 dB error
-without refitting, and, under linear minimum mean-square error estimation, reduces the threshold
-bias from 2.4 dB to 0.8 dB.  Evaluating it costs microseconds per channel, three orders of
-magnitude below receiver-based bisection.
+Finite-alphabet multiuser hybrid precoding must choose, per scheduling instant and per channel,
+between energy-concentrating parallel singular-value decomposition (SVD) transmission and equalized
+geometric-mean or uniform channel decomposition (GMD/UCD) with Tomlinson--Harashima precoding.  The
+rate crossing between the two regimes depends on the channel, the modulation and the receiver's bit
+metric, and is normally found by running both receivers repeatedly or by training a
+configuration-specific selector.  This paper derives it in closed form instead.  Each branch is
+modeled as a bank of scalar bit-metric channels whose payload deficit comes from an exact
+constellation quadrature; balancing the two high-SNR deficit asymptotes gives a threshold that is an
+explicit function of the reduced-channel spectrum, with every constant derived and none fitted.  The
+equalized branch is also shown to be optimal in the equal-power family the transmitter implements: no
+unitary rotation raises its worst-stream signal-to-noise ratio, and above a derived convexity
+threshold none raises its sum payload, while below that threshold the ordering inverts, which is the
+mechanism of the crossing.  On held-out Third Generation Partnership Project clustered delay line A
+channels the model reproduces the simulated receiver rate to within 0.06 bit/s/Hz, predicts the
+crossing with 0.07 dB median error, transfers across modulation orders, stream counts and user counts
+with at most 0.10 dB error without refitting, and under linear minimum mean-square error estimation
+reduces the threshold bias from 2.4 dB to 0.8 dB.  Evaluating it costs microseconds per channel, three
+orders of magnitude below receiver-based bisection.
 \end{abstract}
 \begin{IEEEkeywords}
 Bit-interleaved coded modulation, clustered delay line channel, finite-alphabet capacity,
