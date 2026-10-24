@@ -32,6 +32,42 @@ except Exception:  # pragma: no cover - optional in some environments
     UMa = None
 
 
+# --- Sionna version compatibility -------------------------------------------
+# Sionna >= 1.0 dropped the `device` keyword from the TR38.901 constructors
+# (device is set globally through sionna.phy.config).  Strip it when the installed
+# release does not accept it, so the same code runs on both APIs.
+import inspect as _inspect
+from functools import wraps as _wraps
+
+
+def _compat_device_kwarg(constructor):
+    """Return `constructor` unchanged, or a wrapper that drops `device=`."""
+    if constructor is None:
+        return None
+    try:
+        params = _inspect.signature(constructor).parameters
+    except (TypeError, ValueError):  # pragma: no cover - builtins/C extensions
+        return constructor
+    if "device" in params or any(p.kind is p.VAR_KEYWORD for p in params.values()):
+        return constructor
+
+    @_wraps(constructor)
+    def _wrapper(*args, **kwargs):
+        kwargs.pop("device", None)
+        return constructor(*args, **kwargs)
+
+    return _wrapper
+
+
+AntennaArray = _compat_device_kwarg(AntennaArray)
+CDL = _compat_device_kwarg(CDL)
+TDL = _compat_device_kwarg(TDL)
+PanelArray = _compat_device_kwarg(PanelArray)
+UMa = _compat_device_kwarg(UMa)
+gen_single_sector_topology = _compat_device_kwarg(gen_single_sector_topology)
+# ----------------------------------------------------------------------------
+
+
 DEFAULT_CDL_A_CARRIER_FREQUENCY = 3.5e9
 DEFAULT_CDL_A_DELAY_SPREAD = 30e-9
 DEFAULT_CDL_A_SAMPLING_FREQUENCY = 30.72e6
@@ -261,7 +297,12 @@ def _sample_with_optional_seed(
             sionna_config.seed = int(seed)
             return sample_fn()
         finally:
-            sionna_config.seed = previous_seed
+            # Sionna >= 1.0 rejects a None seed on the next TensorFlow random op, so
+            # restore a fresh integer when nothing was seeded before.
+            sionna_config.seed = (
+                previous_seed if previous_seed is not None
+                else int(np.random.randint(1, 2**31 - 1))
+            )
             if previous_py_state is None:
                 sionna_config._py_rng = None
             else:
@@ -277,12 +318,23 @@ def _sample_with_optional_seed(
 
 
 def _channel_matrix_from_cir(
-    path_coefficients: torch.Tensor,
-    path_delays: torch.Tensor,
+    path_coefficients,
+    path_delays,
     out_device: torch.device,
     out_dtype: torch.dtype,
 ) -> torch.Tensor:
-    frequencies = torch.zeros(1, dtype=torch.float32, device=path_coefficients.device)
+    """Flat zero-frequency channel matrix from a CIR, independent of the Sionna backend.
+
+    Sionna <= 0.x handed torch tensors back from the TR38.901 models; Sionna >= 1.0 is
+    TensorFlow-only.  Build the frequency vector in whichever backend the CIR arrived in,
+    then always return a torch tensor so downstream code is unaffected.
+    """
+    if isinstance(path_coefficients, torch.Tensor):
+        frequencies = torch.zeros(1, dtype=torch.float32, device=path_coefficients.device)
+    else:
+        import tensorflow as tf
+
+        frequencies = tf.zeros([1], dtype=tf.float32)
     channel_frequency = cir_to_ofdm_channel(
         frequencies=frequencies,
         a=path_coefficients,
@@ -290,6 +342,8 @@ def _channel_matrix_from_cir(
         normalize=True,
     )
     channel_matrix = channel_frequency[:, 0, :, 0, :, 0, 0]
+    if not isinstance(channel_matrix, torch.Tensor):
+        channel_matrix = torch.as_tensor(np.asarray(channel_matrix))
     return channel_matrix.to(device=out_device, dtype=out_dtype)
 
 
