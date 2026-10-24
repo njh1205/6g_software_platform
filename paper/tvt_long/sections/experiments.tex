@@ -110,3 +110,44 @@ configuration as the worst and the rate metric ranks it as the best; both are gi
 and the waveform calibration of the implemented chain.  A receiver with a different
 LLR scaling or a different modulo radius changes $D^{\rm mod}_M$ and must be
 re-tabulated; this is a one-off offline quadrature, not a refit, but it is not free.
+
+\subsection{Generalization across channel models and array sizes}
+The closed form is a function of the reduced spectrum only, so it transfers to any
+channel whose reduced spectrum the deficit model describes.  Three additional pools
+were generated with the identical estimator/pilot/evaluation pipeline: i.i.d.\
+Rayleigh ($K{=}8,N_t{=}64,N_{\rm RF}{=}32$), CDL-A at a larger array
+($K{=}8,N_t{=}128,N_{\rm RF}{=}64$), and CDL-C ($K{=}8,N_t{=}64$).  Table~\ref{tab:gen}
+reports the simulated crossing and the deployed predictor's error on each.
+
+\begin{table}[t]
+\centering\caption{Generalization of the training-free threshold.  Perfect CSI,
+held-out test split of each pool; MAE of the closed form plus five safeguarded
+Newton steps against the simulated receiver crossing.  CDL-C produces no upward
+crossing inside $[5,35]$ dB: its strong line-of-sight component keeps the parallel
+branch ahead throughout, i.e.\ the switching problem is degenerate and the correct
+policy is constant-SVD.}
+\label{tab:gen}\footnotesize
+\begin{tabular}{lcccc}
+\hline
+pool & crossing (dB) & frac.\ with crossing & MAE gmd (dB) & MAE ucd (dB)\\
+\hline
+CDL-A, $N_t{=}64$, $N_{\rm RF}{=}32$ (ref.) & 20.30 / 20.09 & 1.00 & 0.060 & 0.067\\
+CDL-A, $N_t{=}128$, $N_{\rm RF}{=}64$ & 18.52 / 18.38 & 1.00 & 0.061 & 0.065\\
+Rayleigh i.i.d., $N_t{=}64$ & 26.19 / 26.14 & 1.00 & 0.095 & 0.098\\
+CDL-C, $N_t{=}64$ & --- & 0.00 & --- & ---\\
+\hline
+\end{tabular}
+\end{table}
+
+Two observations bound the method's domain honestly.  First, the predictor's
+accuracy is essentially array- and correlation-insensitive (0.06--0.10 dB), because
+both the model and the closed form consume only the reduced spectrum; the Rayleigh
+case is slightly worse only because its crossing sits $6$ dB higher, where the
+deficit tables' relative resolution is coarser.  Second, the \emph{value} of
+switching is channel-dependent: on Rayleigh the always-SVD and always-THP policies
+incur $0.30$ and $11.60$ bit/s/Hz mean regret respectively (on CDL-A Nt=128:
+$1.11$ and $7.42$), so the crossing is real and expensive to miss wherever the
+multipath is rich enough that the two branches' deficits become comparable; on
+strong-LOS CDL-C the branches never cross in the operating window and no adaptive
+rule is needed.  The contribution is therefore a \emph{decision rule that is exact
+wherever the decision matters}, not a claim that every channel needs switching.

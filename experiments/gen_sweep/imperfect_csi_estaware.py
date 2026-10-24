@@ -52,6 +52,12 @@ def main():
     methods = [str(x) for x in z['methods']]
     i_svd, i_gmd, i_ucd = (methods.index(m) for m in ('svd', 'gmd', 'ucd'))
     idx = np.asarray(z['test_indices'], int)
+    ch_ids = np.asarray(z['channels'], int)
+    if len(ch_ids) == len(idx) and np.array_equal(np.sort(ch_ids), np.sort(idx)):
+        _id2 = {int(c): p for p, c in enumerate(ch_ids)}
+        sel = np.array([_id2[int(c)] for c in idx])
+    else:
+        sel = idx
     modes = [str(x) for x in z['modes']]
     K, d, bits = 8, 4, 6
     kappas = [float(x) for x in a.kappa.split(',')]
@@ -61,10 +67,10 @@ def main():
               'kappa': kappas, 'data': str(a.data), 'branches': {}}
 
     for mi, mode in enumerate(modes):
-        feat = z['features'][mi, idx, :, :32]               # (n,13,32) log-singular values
+        feat = z['features'][mi, sel, :, :32]               # (n,13,32) log-singular values
         lam_hat = np.exp(2 * feat)                          # estimated squared gains
-        ptrace = z['features'][mi, idx, :, 34].mean(axis=0)  # (13,) deterministic posterior error trace ratio
-        rate = z['rate'][mi][idx]                           # (n,13,5)
+        ptrace = z['features'][mi, sel, :, 34].mean(axis=0)  # (13,) deterministic posterior error trace ratio
+        rate = z['rate'][mi][sel]                           # (n,13,5)
         print(f'== mode {mode}: ptrace[0,5,12]={np.round(ptrace[[0,5,12]],5)}')
         me = dict(mode=mode, ptrace_by_snr=ptrace.tolist(), kappas={})
         for br, j in (('gmd', i_gmd), ('ucd', i_ucd)):

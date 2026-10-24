@@ -57,10 +57,16 @@ def main():
     methods = [str(x) for x in z['methods']]
     i_svd, i_gmd, i_ucd = (methods.index(m) for m in ('svd', 'gmd', 'ucd'))
     idx = np.asarray(z[a.split + '_indices'], int)
-    rate = z['rate'][0][idx]                       # (n, 13, 5)
-    lam = np.exp(2 * z['features'][0][idx, 0, :32]).reshape(len(idx), 8, 4)
-    tri_ucd = z['diag'][0][idx][:, :, i_ucd, 1]    # (n, 13)
-    tri_gmd = z['diag'][0][idx][:, :, i_gmd, 1]
+    ch_ids = np.asarray(z['channels'], int)
+    if len(ch_ids) == len(idx) and np.array_equal(np.sort(ch_ids), np.sort(idx)):
+        _id2 = {int(c): pos for pos, c in enumerate(ch_ids)}
+        sel = np.array([_id2[int(c)] for c in idx])
+    else:
+        sel = idx
+    rate = z['rate'][0][sel]                       # (n, 13, 5)
+    lam = np.exp(2 * z['features'][0][sel, 0, :32]).reshape(len(idx), 8, 4)
+    tri_ucd = z['diag'][0][sel][:, :, i_ucd, 1]    # (n, 13)
+    tri_gmd = z['diag'][0][sel][:, :, i_gmd, 1]
     K, d, bits = 8, 4, 6
     A_gmd = AnalyticThreshold(bits, K, d, branch='gmd')
     A_ucd = AnalyticThreshold(bits, K, d, branch='ucd')

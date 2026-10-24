@@ -50,17 +50,23 @@ def main():
     methods = [str(x) for x in z['methods']]
     i_svd, i_gmd, i_ucd = (methods.index(m) for m in ('svd', 'gmd', 'ucd'))
     idx = np.asarray(z['test_indices'], int)
+    ch_ids = np.asarray(z['channels'], int)
+    if len(ch_ids) == len(idx) and np.array_equal(np.sort(ch_ids), np.sort(idx)):
+        _id2 = {int(c): p for p, c in enumerate(ch_ids)}
+        sel = np.array([_id2[int(c)] for c in idx])
+    else:
+        sel = idx
     modes = [str(x) for x in z['modes']]
     K, d, bits = 8, 4, 6
     report = {'modes': modes, 'snrs': snrs.tolist(), 'n_test': len(idx),
               'data': str(a.data), 'branches': {}}
     for mi, mode in enumerate(modes):
-        rate = z['rate'][mi][idx]                      # (n,13,5)
+        rate = z['rate'][mi][sel]                      # (n,13,5)
         feat = z['features'][mi][idx, :, :32]          # (n,13,32) log singular values of design channel
         lam_hat = np.exp(2 * feat)                     # (n,13,32) per-channel per-SNR squared gains
-        nmse = z['nmse'][mi][idx]
-        iui = z['diag'][mi][idx][:, :, i_ucd, 0]
-        tri = z['diag'][mi][idx][:, :, i_ucd, 1]
+        nmse = z['nmse'][mi][sel]
+        iui = z['diag'][mi][sel][:, :, i_ucd, 0]
+        tri = z['diag'][mi][sel][:, :, i_ucd, 1]
         me = dict(mode=mode,
                   nmse_mean_db=float(10*np.log10(nmse.mean())) if nmse.mean()>0 else float('nan'),
                   nmse_mean=float(nmse.mean()),
