@@ -15,7 +15,7 @@ The reference threshold is the linear interpolation of the simulated rate
 difference on a $1.25$-dB grid that brackets the prediction
 ($\pm6.25$~dB); all $100$ channels of every configuration except two at $d=2$ have
 a unique upward crossing inside the grid.  Timing uses one pinned Xeon core,
-single-thread BLAS, warm medians, and excludes the offline table build.
+single-thread BLAS and warm medians; the offline quadrature build and its cost are in Appendix~\ref{ap:machinery}.
 
 \subsection{Validation of the deficit model}
 \label{sec:valid}
@@ -125,9 +125,9 @@ policy is constant SVD.}
 \hline
 pool & cross.\ dB & frac. & MAE gmd & MAE ucd\\
 \hline
-CDL-A ref., $N_t{=}64$, $N_{\rm RF}{=}32$ & 20.30 / 20.09 & 1.00 & 0.060 & 0.067\\
-CDL-A, $N_t{=}128$, $N_{\rm RF}{=}64$ & 18.52 / 18.38 & 1.00 & 0.061 & 0.065\\
-Rayleigh i.i.d., $N_t{=}64$ & 26.19 / 26.14 & 1.00 & 0.095 & 0.098\\
+CDL-A ref., $N_t{=}64$, $N_{\rm RF}{=}32$ & 20.3 / 20.1 & 1.00 & 0.060 & 0.067\\
+CDL-A, $N_t{=}128$, $N_{\rm RF}{=}64$ & 18.5 / 18.4 & 1.00 & 0.061 & 0.065\\
+Rayleigh i.i.d., $N_t{=}64$ & 26.2 / 26.1 & 1.00 & 0.095 & 0.098\\
 CDL-C, $N_t{=}64$ & --- & 0.00 & --- & ---\\
 \hline
 \end{tabular}
@@ -196,11 +196,11 @@ $\kappa{=}1$):
 \begin{center}\footnotesize
 \begin{tabular}{lcccc}
 \hline
-shrinkage & MAE (dB) & bias (dB) & std (dB)\\
+shrinkage & MAE & bias & std (dB)\\
 \hline
-none ($\kappa{=}0$) & 2.397 & $-2.397$ & 0.292\\
-closed form ($\kappa{=}1$) & 0.763 & $-0.758$ & 0.392\\
-over-shrink ($\kappa{=}2$) & 0.629 & $+0.588$ & 0.473\\
+none ($\kappa{=}0$) & 2.40 & $-2.40$ & 0.29\\
+closed form ($\kappa{=}1$) & 0.76 & $-0.76$ & 0.39\\
+over-shrink ($\kappa{=}2$) & 0.63 & $+0.59$ & 0.47\\
 \hline
 \end{tabular}
 \end{center}
@@ -266,5 +266,5 @@ configuration as the worst and the rate metric ranks it as the best; both are gi
 (ii) The model assumes the folded receiver's replica radius, the matched bit metric
 and the waveform calibration of the implemented chain.  A receiver with a different
 LLR scaling or a different modulo radius changes $D^{\rm mod}_M$ and must be
-re-tabulated; this is a one-off offline quadrature, not a refit, but it is not free.
+re-tabulated; this is a one-off offline quadrature, not a refit, but it is not free; the full scope and non-claims are collected in Appendix~\ref{ap:pn:scope}.
 

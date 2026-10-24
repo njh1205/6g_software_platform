@@ -269,8 +269,7 @@ $n_{\rm nb}=2(L-1)/L$.  Two axes give
 so that $C_{\rm mod}/C_{\rm fin}=L/(L-1)$ and $C_{\rm mod}=18.12944$.
 
 \emph{Numerical confirmation.}  Extracting $C=\lim D/Q$ from the quadrature itself:
-$C_{\rm mod}=18.1106,\,18.1104,\,18.1101$ and $C_{\rm fin}=13.5830,\,15.8466,\,
-16.9783$ at $M=16,64,256$; the ratios are $1.33333333$, $1.14285714$, $1.06666667$,
+$C_{\rm mod}=18.11$ and $C_{\rm fin}=13.58,\,15.85,\,16.98$ at $M=16,64,256$; the ratios are $1.33333333$, $1.14285714$, $1.06666667$,
 equal to $L/(L-1)$ to eight digits.  The common $-0.11\%$ offset of $C_{\rm mod}$
 from $4\pi/\ln2$ is the $O(t^{-2})$ term of the $Q$ expansion at the extraction point
 ($t\approx37$), i.e.\ it is the predicted correction, not a quadrature error.
@@ -278,12 +277,12 @@ from $4\pi/\ln2$ is the $O(t^{-2})$ term of the $Q$ expansion at the extraction 
 \emph{Why the $Q$ proxy is biased although its constant is right.}  The proxy uses
 $D\approx C\,Q(t)$ at the operating point.  At the crossing of the reference
 configuration $t$ ranges over $1.5$--$4$, where the measured $D/Q$ is
-$11.5$--$15.0$ against the limiting $15.85$: the deficit is $8$--$27\%$ below the
+$11.5$--$15$ against the limit $15.85$: the deficit is $8$--$27\%$ below the
 asymptote, and because the two branches are evaluated at different arguments
 ($\lambda_{\min}$ versus $g_{\min}/\eta$) the errors do not cancel.  The measured
-consequence is an almost pure offset, $-0.371$ dB bias with $0.121$ dB scatter at
+consequence is an almost pure offset, $-0.37$ dB bias with $0.12$ dB scatter at
 $M=64$, which is why it does not shrink when the reference Monte Carlo is increased
-sixteenfold ($-0.373$ dB there).
+sixteenfold ($-0.37$ dB there).
 
 \subsection{Closed form and its refinement}
 \label{ap:pn:closedform}
@@ -510,31 +509,6 @@ quadrature.  This is the expansion used in Step~5 of Appendix~\ref{ap:pn:optimal
 \eqref{ap:eq:phi-low}.
 
 \section{Numerical Machinery, Constants, and Scope}\label{ap:machinery}
-\subsection{Origin of the Yang two-stream constant}
-For the two-stream logistic surrogate $\ell(x)=\log_2(1+e^{-x})$, $\mu=x_1x_2$,
-$g(x)=\ell(x)+\ell(\mu/x)$ on $x\ge\sqrt\mu$, $g'(\sqrt\mu)=0$ and
-$g''(\sqrt\mu)=\frac{2}{\ln2}[\frac{e^t}{(1+e^t)^2}-\frac{1}{t(1+e^t)}]$ with $t=\sqrt\mu$, whose
-sign is that of $t-1-e^{-t}$.  That function is strictly increasing with a single positive root
-$t_0=1+W(e^{-1})=1.2784645428$, $t_0^2=1.6344715871$, which is the curvature constant of the
-surrogate.  It proves neither global optimality on every feasible interval nor uniqueness of a
-many-stream crossing, and it says nothing about a modulo receiver; the roughly $0.37$-dB error of the
-recorded analytical comparator comes from the $Q$-function rule below, not from this condition.
-
-\subsection{The unfitted nearest-neighbour proxy}
-With $q(u)=Q(\sqrt{\delta^2u/2})$ and the matched scalar references
-$I_A(u)=\sum_b I(B_b;\sqrt u X+Z)$, $I_W(u)=\sum_b I(B_b;[X+Z/\sqrt u]_P)$, $Z\sim\CN(0,1)$,
-\begin{align}
- m-I_A(u)&=C_A q(u)[1+o(1)],& C_A&=\frac{4\pi(L-1)}{L\ln2},\notag\\
- m-I_W(u)&=C_W q(u)[1+o(1)],& C_W&=\frac{4\pi}{\ln2},
-\end{align}
-so $C_W/C_A=L/(L-1)$: this is Lemma~4 for the two scalar references, with the counts $2(L-1)$ directed
-nearest-neighbour edges per finite $L$-PAM axis against $2L$ on the modulo circle.  The proxy uses
-$\widetilde u_k=u_{k,\mathrm{eq}}(\rho)/\eta$; redesigning the ideal MMSE transceiver at a
-power-corrected SNR would instead give $u_{k,\mathrm{eq}}(\rho/\eta)$, and the two differ at finite
-SNR.  With $u^S_{k,i}=\rho\lambda_{k,i}$ and common $u^U_{k,i}=\widetilde u_k$, the root of
-$D_Q$ in \eqref{eq:qproxy} is a model-based numerical root: no constant is fitted to the simulated
-crossing, and it is neither a closed form nor an empirical rate-grid cut.
-
 \subsection{Exact deficit quadrature}
 \label{ap:pn:quadrature}
 The receiver metric of \texttt{classical/bicm\_metrics.py} is, per stream,
@@ -566,15 +540,11 @@ $e^{-760}$, merges them into a partition and refines each segment proportionally
 density.  The loss is accumulated as a sum of non-negative terms, never as $\log_2L$ minus a rate, so
 there is no cancellation and the table is valid down to $D\sim10^{-250}$.
 
-\emph{Validation.}  Against the repository's own Monte-Carlo estimator
-\texttt{estimate\_scalar\_bicm\_gmi} at $2\times10^5$ symbols, 64-QAM:
-$\gamma=1$, quadrature $0.843415$ versus MC $0.841926$; $\gamma=16$, $3.792499$
-versus $3.791125$; $\gamma=256$, $5.996472$ versus $5.996512$.  The differences are
-of the order of the MC standard error and change sign.  Grid refinement of the layer
-half-width from $8$ to $30$ moves the deficit by less than $10^{-6}$ relative in the
-operating range, which is the accuracy actually needed: a $10^{-3}$ relative deficit
-error is a $10^{-3}$ bit/s/Hz rate error and a $4\times10^{-4}$ dB threshold error at
-the measured slope of $2.6$ bit/s/Hz per dB.
+\emph{Validation.}  Against the repository's Monte-Carlo estimator at $2\times10^5$ symbols,
+64-QAM, the quadrature agrees to $10^{-3}$ bit at $\gamma\le16$ and $10^{-4}$ bit at $\gamma=256$,
+with errors that change sign; grid refinement of the layer half-width from $8$ to $30$ moves the
+deficit by $<10^{-6}$ relative.  A $10^{-3}$ relative deficit error is a $10^{-3}$ bit/s/Hz rate
+error and a $4\times10^{-4}$ dB threshold error at the measured slope of $2.6$ bit/s/Hz per dB.
 
 \subsection{What is not claimed}
 \label{ap:pn:scope}
@@ -589,16 +559,4 @@ ordering of the two decompositions: the high-SNR ordering (Proposition~2) is
 asymptotic under $g_k>\eta\min_i\lambda_{k,i}$.  Imperfect CSI is out of scope because
 the folded receiver's LLR scaling must be calibrated against the estimation-error
 distribution first.
-
-\subsection{Implementation checks and scope}
-All code is in \texttt{experiments/gen\_sweep/}: the exact deficit quadrature
-(\texttt{deficit\_model.py}), the predictors (\texttt{threshold\_predictors.py}), the transfer sweep
-(\texttt{run\_generalisation.py}), the scorers (\texttt{analyse\_report.py},
-\texttt{eval\_on\_archived.py}), the frozen-expert transfer test (\texttt{nn\_transfer.py}), the
-equal-power optimality check (\texttt{equal\_power\_optimality.py}) and pinned-core latency
-(\texttt{latency\_analytic.py}).  Every number in the manuscript is emitted by
-\texttt{summarize\_paper.py} from \texttt{results/*.json}; none is typed by hand.  The retained
-$Q$-proxy comparator is \texttt{experiments/wcl\_cpu/analytic\_threshold.py}, unchanged.  The chain
-code in \texttt{classical/} is untouched.
-
 

@@ -60,7 +60,7 @@ $(4\pi u)^{-1/2}$ factor of the two $Q$-asymptotes, gives the closed form}
  \hat\tau_{\rm cf}=10\log_{10}\frac{4T(M-1)u^\ast_0}{6}.
  \label{eq:tauhat}
 \end{equation}
-\emph{Proof (Appendix~\ref{ap:pn:thm1}).}  Both deficits are $C^1$ and strictly
+\emph{Proof (Appendix~\ref{ap:pn:thm1}; closed-form derivation in Appendix~\ref{ap:pn:closedform}).}  Both deficits are $C^1$ and strictly
 decreasing.  At $u\to0^+$, $\Phi(u)=-\kappa_1\frac{4u}{\delta_M^2}
 \big[\sum_{k,i}\lambda_{k,i}-d\sum_k g_k\big]+O(u^2)<0$ by AM--GM, so the parallel
 branch leads at low SNR.  At large $u$ both deficits vanish, and $\Phi$ does not diverge;
@@ -75,7 +75,7 @@ and using $\sigma=2t$ cancels the $u$-dependent prefactor, which leaves
 $\ln(1+Te^{-u\Delta_\lambda\lambda_{\min}})$, which is why the closed form is reported
 as a scaling law and the exact root as the predictor.\hfill$\square$
 
-\textbf{Corollary 1 (scaling).} \emph{At a fixed reduced spectrum,
+\textbf{Corollary 1 (scaling).} \emph{(Derivation in Appendix~\ref{ap:pn:corollaries}.) At a fixed reduced spectrum,
 $\hat\tau_{\rm cf}$ grows as $10\log_{10}(M-1)$ in the modulation order and as
 $10\log_{10}T$ in the number of streams, with a weak $\ln\ln$ correction through
 $u^\ast_0$ and $\eta$; it depends on $N_t$, $N_{\rm RF}$ and the propagation profile
@@ -102,7 +102,7 @@ the ill-conditioned cases of Proposition~1: the two branches are
 within $\FlatGap$ bit/s/Hz of each other over several dB, so a threshold error of a
 few dB costs $\RegretDTwo$ bit/s/Hz.
 
-\textbf{Corollary 2 (conditioning).} \emph{Let $c=\partial(R_{\rm THP}-R_{\rm SVD})
+\textbf{Corollary 2 (conditioning).} \emph{(Derivation in Appendix~\ref{ap:pn:corollaries}.) Let $c=\partial(R_{\rm THP}-R_{\rm SVD})
 /\partial s$ at the true crossing and let $E_R$ bound the rate-model error there.
 Then $|\hat\tau-\tau|\le E_R/c$, while the branch-selection regret is bounded by
 $\tfrac12 p_{\max}c\,(\hat\tau-\tau)^2$.}  Both bounds are measured, not assumed:

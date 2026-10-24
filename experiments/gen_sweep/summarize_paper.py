@@ -66,6 +66,18 @@ def main():
         return out
 
     mac = {}
+    def sig(x, n=3):
+        """3 significant figures; e-notation off [1e-2, 1e4)."""
+        if x is None or (isinstance(x, float) and not math.isfinite(x)):
+            return 'n/a'
+        if x == 0:
+            return '0'
+        import math as _m
+        e = int(_m.floor(_m.log10(abs(x))))
+        if e < -2 or e >= 4:
+            return '$' + f'{x / 10 ** e:.{n - 1}f}' + '\\times10^{' + str(e) + '}$'
+        return f'{x:.{max(0, n - 1 - e)}f}'
+
     def sci(x, n=1):
         if not x:
             return 'n/a'
@@ -79,11 +91,11 @@ def main():
         w = r.get('measured_raw_waveform_ratio', {})
         suffix = ['', 'A', 'B', 'C', 'D'][i] if i else ''
         if i == 0:
-            mac['RawSvd'] = f(w.get('svd'), 6); mac['RawGmd'] = f(w.get('gmd'), 6)
-            mac['RawUcd'] = f(w.get('ucd'), 6); mac['EtaA'] = f(r.get('eta'), 6)
+            mac['RawSvd'] = f(w.get('svd'), 4); mac['RawGmd'] = f(w.get('gmd'), 4)
+            mac['RawUcd'] = f(w.get('ucd'), 4); mac['EtaA'] = f(r.get('eta'), 4)
         else:
-            mac['RawGmd' + 'ABCD'[i - 1]] = f(w.get('gmd'), 6)
-            mac['Eta' + 'ABCD'[i]] = f(r.get('eta'), 6)
+            mac['RawGmd' + 'ABCD'[i - 1]] = f(w.get('gmd'), 4)
+            mac['Eta' + 'ABCD'[i]] = f(r.get('eta'), 4)
     # ---- deficit coefficients (Lemma 2) ----
     for key, sfx in (((16, 4, 8), 'A'), ((64, 4, 8), 'B'), ((256, 4, 8), 'C')):
         r = runs.get(key, {})
@@ -107,7 +119,7 @@ def main():
     well = [(v, k) for v, k in maes if k != (64, 2, 8)]
     mac['TransferBest'] = f(min(v for v, _ in well), 3)
     mac['TransferWorst'] = f(max(v for v, _ in well), 3)
-    mac['TransferRegret'] = f(max(v for v, k in regs if k != (64, 2, 8)), 5)
+    mac['TransferRegret'] = f(max(v for v, k in regs if k != (64, 2, 8)), 4)
     mac['BrentMaeMain'] = f(rule(main_tab, *C, 'ucd', 'closed_form_fast_newton5', 'mae_db'), 4)
     mac['BrentBiasMain'] = f(rule(main_tab, *C, 'ucd', 'closed_form_fast_newton5', 'bias_db'), 4)
     mac['BrentMaeGmd'] = f(rule(main_tab, *C, 'gmd', 'closed_form_fast_newton5', 'mae_db'), 4)
@@ -253,35 +265,33 @@ def main():
     reg += [r'\bottomrule', r'\end{tabular}']
     (P / 'transfer_table.tex').write_text('\n'.join(hdr + reg) + '\n')
 
-    sel = [r'\setlength{\tabcolsep}{3pt}\begin{tabular}{lrrrrr}', r'\toprule',
+    sel = [r'\setlength{\tabcolsep}{2pt}\begin{tabular}{lrrrrr}', r'\toprule',
            r'Selector & ms & MAE dB & regret & params & labels \\', r'\midrule']
     sel.append('Fixed cut (22.5 dB) & %s & %s & %s & 0 & 600 ch \\\\' % (
-        f(tvt.get('latency', {}).get('fixed_decision', {}).get('median_us', 0.744) / 1000, 3) if False else '0.001',
-        f(sc.get('fixed', {}).get('mae_coarse_reference_db'), 3),
-        f(sc.get('fixed', {}).get('mean_regret'), 5)))
-    sel.append('Log-energy regression & 0.018 & %s & %s & 2 & 600 ch \\\\' % (
-        f(sc.get('ols', {}).get('mae_coarse_reference_db'), 3), f(sc.get('ols', {}).get('mean_regret'), 5)))
+        '1.0e-3', f(sc.get('fixed', {}).get('mae_coarse_reference_db'), 3),
+        sig(sc.get('fixed', {}).get('mean_regret'))))
+    sel.append('Log-energy regression & %s & %s & %s & 2 & 600 ch \\\\' % (
+        sig(lat_.get('ols', {}).get('median_us', 18) / 1000), f(sc.get('ols', {}).get('mae_coarse_reference_db'), 3),
+        sig(sc.get('ols', {}).get('mean_regret'))))
     sel.append('$Q$-proxy bisection & 0.136 & %s & %s & 0 & none \\\\' % (
         f(sc.get('q_proxy_bisection', {}).get('mae_coarse_reference_db'), 3),
-        f(sc.get('q_proxy_bisection', {}).get('mean_regret'), 5)))
-    sel.append('Closed form \\eqref{eq:closedform} & %s & %s & %s & 0 & none \\\\' % (
-        f(lat.get('closed_form', {}).get('median_us', 0) / 1000, 3),
-        f(ab.get('closed_form', {}).get('mae_db'), 3), f(ab.get('closed_form', {}).get('regret_bit'), 5)))
+        sig(sc.get('q_proxy_bisection', {}).get('mean_regret'))))
+    sel.append('Closed form & %s & %s & %s & 0 & none \\\\' % (
+        sig(lat.get('closed_form', {}).get('median_us', 0) / 1000),
+        f(ab.get('closed_form', {}).get('mae_db'), 3), sig(ab.get('closed_form', {}).get('regret_bit'))))
     sel.append('\\textbf{Closed form + 5 Newton} & %s & \\textbf{%s} & \\textbf{%s} & 0 & none \\\\' % (
-        f(lat.get('fast_newton5', {}).get('median_us', 0) / 1000, 3),
+        sig(lat.get('fast_newton5', {}).get('median_us', 0) / 1000),
         f(ab.get('closed_form_fast_newton5', ab.get('closed_form_brent', {})).get('mae_db'), 4),
-        f(ab.get('closed_form_fast_newton5', ab.get('closed_form_brent', {})).get('regret_bit'), 5)))
-    sel.append('Attention $h=32$ & %s & %s & %s & 6{,}594 & 600 ch, %.0f s \\\\' % (
-        f(lat_.get('attention32_batch1', {}).get('median_us', 0) / 1000, 3),
+        sig(ab.get('closed_form_fast_newton5', ab.get('closed_form_brent', {})).get('regret_bit'))))
+    sel.append('Attention $h{=}32$ & %s & %s & %s & 6{,}594 & 600 ch \\\\' % (
+        sig(lat_.get('attention32_batch1', {}).get('median_us', 0) / 1000),
         f(sc.get('attention32', {}).get('mae_coarse_reference_db'), 3),
-        f(sc.get('attention32', {}).get('mean_regret'), 5),
-        tvt.get('training', {}).get('32', {}).get('training_s', 9.79)))
-    sel.append('Attention $h=128$ & %s & %s & %s & 100{,}098 & 600 ch, %.0f s \\\\' % (
-        f(lat_.get('attention128_batch1', {}).get('median_us', 0) / 1000, 3),
+        sig(sc.get('attention32', {}).get('mean_regret'))))
+    sel.append('Attention $h{=}128$ & %s & %s & %s & 100{,}098 & 600 ch \\\\' % (
+        sig(lat_.get('attention128_batch1', {}).get('median_us', 0) / 1000),
         f(sc.get('attention128', {}).get('mae_coarse_reference_db'), 3),
-        f(sc.get('attention128', {}).get('mean_regret'), 5),
-        tvt.get('training', {}).get('128', {}).get('training_s', 26.75)))
-    sel.append('Receiver bisection, 0.1 dB & %s & -- & -- & 0 & none \\\\' % f(7383.0, 0))
+        sig(sc.get('attention128', {}).get('mean_regret'))))
+    sel.append('Receiver bisection, 0.1 dB & %s & -- & -- & 0 & none \\\\' % '$7.38\\times10^{3}$')
     sel += [r'\bottomrule', r'\end{tabular}']
     (P / 'selector_table.tex').write_text('\n'.join(sel) + '\n')
 

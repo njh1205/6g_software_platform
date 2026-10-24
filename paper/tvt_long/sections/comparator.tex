@@ -15,10 +15,13 @@ reference and the latency worst case.
  \label{eq:qproxy}
 \end{align}
 bisected in $s$.  Its structure is the high-SNR limit of the model of
-Section~\ref{sec:model} with $D^{\rm fin}_M,D^{\rm mod}_M$ replaced by a single
-$Q$-term and the exact coefficient ratio replaced by the neighbour count.  It is
-retained because it is the natural cheap rule and because its failure mode is
-instructive: the constants are right, the operating point is not.
+Section~\ref{sec:model} with $D^{\rm fin}_M,D^{\rm mod}_M$ replaced by a single $Q$-term and the
+coefficient ratio of Lemma~4 by the neighbour count $L/(L-1)$.  The proxy evaluates the
+MMSE-feedback SINR as $\widetilde u_k=u_{k,\mathrm{eq}}(\rho)/\eta$; redesigning the ideal MMSE
+transceiver at a power-corrected SNR would give $u_{k,\mathrm{eq}}(\rho/\eta)$ instead, and the two
+differ at finite SNR.  It is retained because it is the natural cheap rule and because its failure
+mode is instructive: the constants are right, the operating point is not (Appendix~\ref{ap:machinery}
+collects the numerics and the scope of every claim).
 
 \textbf{(c) Learned selectors.} A two-parameter log-energy regression
 $\hat\tau=a-b\cdot10\log_{10}\bar\lambda$, and the spectral attention expert: $T$
