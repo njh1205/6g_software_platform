@@ -17,11 +17,10 @@ $h\sim\mathcal{CN}(0,R_h)$, the pilot observation is $y=h+n$ with
 $n\sim\mathcal{CN}(0,nv\,I)$ and $nv=10^{-\mathrm{psnr}/10}$, and eigendecomposing
 $R_h$ as $\sum_j \mathrm{eig}_j\,v_jv_j^H$ gives the estimate and the posterior
 error covariance
-\begin{equation}
- \hat h=V\,\mathrm{diag}\Big(\frac{\mathrm{eig}_j}{\mathrm{eig}_j+nv}\Big)V^H y,\qquad
- R_e=V\,\mathrm{diag}\Big(\frac{\mathrm{eig}_j\,nv}{\mathrm{eig}_j+nv}\Big)V^H .
- \label{eq:csi-lmmse}
-\end{equation}
+\begin{align}
+ \hat h&=V\,\mathrm{diag}\Big(\frac{\mathrm{eig}_j}{\mathrm{eig}_j+nv}\Big)V^H y,\label{eq:csi-lmmse}\\
+ R_e&=V\,\mathrm{diag}\Big(\frac{\mathrm{eig}_j\,nv}{\mathrm{eig}_j+nv}\Big)V^H .\notag
+\end{align}
 $R_e$ depends only on the prior spectrum and $nv$, never on the realized channel,
 so the scalar posterior error ratio
 \begin{equation}

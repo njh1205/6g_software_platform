@@ -12,8 +12,8 @@ Let the channel of user $k$ be $\mathbf H_k$, the fixed shared RF matrix be
 $\mathbf F$, and $\mathbf N_k$ be a full-column-rank BD basis satisfying
 $\mathbf H_j\mathbf F\mathbf N_k=0$ for $j\ne k$. Assume
 \[
- \mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k\succ0,
- \qquad \mathbf T_k=\mathbf F\mathbf N_k\mathbf C_k^{-1/2}.
+ \mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k\succ0,\quad
+ \mathbf T_k=\mathbf F\mathbf N_k\mathbf C_k^{-1/2}.
 \]
 This section assumes perfect CSI; with estimated-CSI BD the zero-interference
 statement holds for the design channel, not automatically for propagation.
@@ -63,8 +63,7 @@ output SINRs by $u_{k,i}=|R_{k,ii}|^2-1$. Then
 \end{equation}
 An equal-diagonal decomposition of $\mathbf Z_k$ produces
 \begin{equation}
- u_{k,\mathrm{eq}}(\rho)=\exp\left[\frac1d\sum_i
- \log(1+\rho\lambda_{k,i})\right]-1.\label{ap:eq:eqsinr}
+ u_{k,\mathrm{eq}}(\rho)=\Big[\prod_i(1+\rho\lambda_{k,i})\Big]^{1/d}-1.\label{ap:eq:eqsinr}
 \end{equation}
 \end{lemma}
 \begin{proof}
@@ -168,9 +167,11 @@ whose determinant is $\prod_i\lambda_{k,i}$ because $|\det\boldsymbol\Phi|=1$.  
 \begin{equation}
  \prod_i\gamma_i^{\rm zf}=\Big(\frac{\rho}{\eta}\Big)^{d}\prod_i\lambda_{k,i}
  =\Big(\frac{\rho g_k}{\eta}\Big)^{d},
- \qquad
- \prod_i\big(1+\eta\gamma_i^{\rm mmse}\big)=\prod_i\big(1+\rho\lambda_{k,i}\big),
  \label{ap:eq:inv}
+\end{equation}
+\begin{equation}
+ \prod_i\big(1+\eta\gamma_i^{\rm mmse}\big)=\prod_i\big(1+\rho\lambda_{k,i}\big) .
+ \label{ap:eq:inv2}
 \end{equation}
 the second by the same argument applied to $\mathbf Z^H\mathbf Z$ as in Lemma~2.  Both are exact
 algebra and hold for every $\boldsymbol\Phi$; they are verified numerically to $\EpoInvZf$ and
@@ -256,6 +257,11 @@ the calibrated $\eta$ of Lemma~3 together with the periodic-replica bit metric w
 $D^{\rm mod}_M$ is used throughout.
 
 \subsection{From surrogate error to implemented-threshold error}
+Notation for this section only: $v\in\{S,U\}$ indexes the branch (parallel SVD, uniform THP);
+$R_v^{\rm impl}(s)$ is the \emph{simulated} payload rate of the implemented chain, i.e.\
+$R_S^{\rm impl}$ and $R_U^{\rm impl}$ are the physical counterparts of the modeled
+$R_{\rm SVD}$, $R_{\rm THP}$ of \eqref{eq:ratesvd}--\eqref{eq:ratethp}; $R_v^{\rm ref}$ is the
+matched scalar-reference rate; $\widetilde R_v$ is any surrogate model rate.
 Let $\Delta(s)=R_U^{\rm impl}(s)-R_S^{\rm impl}(s)$ and let
 $\widetilde\Delta(s)$ be the rate difference of any chosen surrogate,
 including $C_A D_Q$. The following is a finite-interval statement, independent
@@ -405,30 +411,31 @@ after $v=\sigma s$ and $t/\sigma=1/2$.  The last factor tends to one because the
 integrand is supported on $|v|=O(1)$ while $\sigma=2t\to\infty$.  Integration by
 parts gives, for $0<\alpha<1$,
 \begin{equation}
- J(\alpha)=\int_0^\infty \log(1+u)\,u^{-\alpha-1}du
- =\frac1\alpha\int_0^\infty\frac{u^{-\alpha}}{1+u}du
- =\frac{\pi/\alpha}{\sin(\pi\alpha)},
+ J(\alpha)=\int_0^\infty \!\log(1+u)\,u^{-\alpha-1}du
+ =\frac1\alpha\!\int_0^\infty\!\frac{u^{-\alpha}}{1+u}du,
  \label{ap:eq:Jalpha}
 \end{equation}
+and the reflection identity gives $J(\alpha)=\frac{\pi/\alpha}{\sin(\pi\alpha)}$ for $0<\alpha<1$.
 so $J(1/2)=2\pi$ (verified numerically to eight digits; $J(0.4)=8.25816498$ and
 $J(0.6)=5.50544331$ also match \eqref{ap:eq:Jalpha}).  With
 $Q(t)=e^{-t^2/2}(1+O(t^{-2}))/(\sqrt{2\pi}\,t)$ and $\sigma=2t$,
 \begin{equation}
  \frac{\mathbb E\,g(L)}{Q(t)}\;\longrightarrow\;\frac{t}{\sigma}\cdot\frac{J(1/2)}{\ln2}
- =\frac{\pi}{\ln2}=4.53236\ \text{bits per neighbour event}.
+ =\frac{\pi}{\ln2},
  \label{ap:eq:event-const}
 \end{equation}
+i.e.\ $4.53236$ bits per neighbour event.
 Counting events per transmitted symbol completes the lemma.  A \emph{wrapped} Gray
 $L$-PAM axis has exactly two opposite-bit neighbours for every symbol, so
 $n_{\rm nb}=2$; a \emph{finite} Gray axis has two for each of the $L-2$ interior
 symbols and one for each of the two edge symbols, so
 $n_{\rm nb}=2(L-1)/L$.  Two axes give
 \begin{equation}
- C_{\rm mod}=2\cdot2\cdot\frac{\pi}{\ln2}=\frac{4\pi}{\ln2}=18.12944,\qquad
- C_{\rm fin}=C_{\rm mod}\frac{L-1}{L},\qquad
- \frac{C_{\rm mod}}{C_{\rm fin}}=\frac{L}{L-1}.
+ C_{\rm mod}=2\cdot2\cdot\frac{\pi}{\ln2}=\frac{4\pi}{\ln2},\qquad
+ C_{\rm fin}=C_{\rm mod}\frac{L-1}{L},
  \label{ap:eq:cfinal}
 \end{equation}
+so that $C_{\rm mod}/C_{\rm fin}=L/(L-1)$ and $C_{\rm mod}=18.12944$.
 
 \emph{Numerical confirmation.}  Extracting $C=\lim D/Q$ from the quadrature itself:
 $C_{\rm mod}=18.1106,\,18.1104,\,18.1101$ and $C_{\rm fin}=13.5830,\,15.8466,\,
@@ -455,19 +462,17 @@ $Q(t)=(4\pi u\lambda)^{-1/2}e^{-u\lambda}(1+O(u^{-1}\lambda^{-1}))$.  Substituti
 parallel-branch stream $\lambda_{\min}$ (multiplicity $\mu_\lambda$) and the dominant
 THP user $g_{\min}$,
 \begin{align*}
- \ln\mu_\lambda+\ln C_{\rm fin}-\tfrac12\ln(4\pi u\lambda_{\min})-u\lambda_{\min}
- =\;&\ln d+\ln C_{\rm mod}-\tfrac12\ln\!\Big(4\pi u\frac{g_{\min}}{\eta}\Big)
- -u\frac{g_{\min}}{\eta}.
+ &\ln\mu_\lambda+\ln C_{\rm fin}-\tfrac12\ln(4\pi u\lambda_{\min})-u\lambda_{\min}\\
+ &=\ln d+\ln C_{\rm mod}-\tfrac12\ln\!\Big(4\pi u\frac{g_{\min}}{\eta}\Big)-u\frac{g_{\min}}{\eta}.
 \end{align*}
 The $\ln(4\pi u)$ terms cancel, which is what makes the result closed form rather
 than transcendental, and
 \begin{equation}
  u^\ast_0=\frac{\ln\dfrac{d\,C_{\rm mod}}{\mu_\lambda C_{\rm fin}}
  -\tfrac12\ln\dfrac{g_{\min}}{\eta\lambda_{\min}}}{\dfrac{g_{\min}}{\eta}-\lambda_{\min}},
- \qquad
- \hat\tau_{\rm cf}=10\log_{10}\frac{4Kd(M-1)}{6}u^\ast_0 .
  \label{ap:eq:cf}
 \end{equation}
+and $\hat\tau_{\rm cf}=10\log_{10}\frac{4Kd(M-1)}{6}u^\ast_0$ as in \eqref{eq:closedform}.
 The denominator is positive exactly when the THP branch's worst stream is better than
 the parallel branch's worst stream; when the spectrum is flat enough that this fails,
 \eqref{ap:eq:cf} is undefined and the predictor falls back to a fixed geometric scan of
@@ -481,8 +486,8 @@ $\Phi$, with derivative
 \begin{equation}
  \Phi'(u)=\frac4{\delta_M^2}\Big[\sum_{k,i}\lambda_{k,i}D^{\rm fin\prime}(\gamma_{k,i})
  -d\sum_k \frac{\partial\tilde g_k}{\partial\rho}D^{\rm mod\prime}(\gamma_k)\Big],
- \qquad D'(\gamma)=\frac{D(\gamma)}{\gamma}\frac{d\log D}{d\log\gamma},
 \end{equation}
+with $D'(\gamma)=\frac{D(\gamma)}{\gamma}\frac{d\log D}{d\log\gamma}$,
 where $\partial\tilde g_k/\partial\rho=g_k/\eta$ for GMD and
 $(1+u_{k,\rm eq})\,\overline{\lambda/(1+\rho\lambda)}\,/\eta$ for the MMSE-feedback
 branch by Lemma~2.  A Newton step leaving the bracket is replaced by a bisection step,
@@ -524,13 +529,12 @@ inequality with equality only for a flat spectrum.  The parallel branch leads at
 \emph{Sign at high SNR.}  $\Phi$ does not diverge; both deficits vanish and $\Phi\to0$, and what
 matters is the sign of the leading term.  By Lemma~4, with $a=\delta_M^2/4$ and
 $u=\delta_M^2\rho/4$,
+with $\kappa(u)=(4\pi u)^{-1/2}(1+O(u^{-1}))$,
 \begin{align}
  \sum_{k,i}D^{\rm fin}_M\!\Big(\tfrac{4u\lambda_{k,i}}{\delta_M^2}\Big)
- &=C_{\rm fin}(4\pi u)^{-1/2}\!\!\sum_{k,i}\lambda_{k,i}^{-1/2}e^{-u\lambda_{k,i}}
- \big(1+O(u^{-1})\big),\notag\\
+ &=C_{\rm fin}\kappa(u)\!\!\sum_{k,i}\lambda_{k,i}^{-1/2}e^{-u\lambda_{k,i}},\notag\\
  d\sum_k D^{\rm mod}_M\!\Big(\tfrac{4u\tilde g_k}{\delta_M^2}\Big)
- &=d\,C_{\rm mod}(4\pi u)^{-1/2}\!\!\sum_k \tilde g_k^{-1/2}e^{-u\tilde g_k}
- \big(1+O(u^{-1})\big),\label{ap:eq:phi-high}
+ &=d\,C_{\rm mod}\kappa(u)\!\!\sum_k \tilde g_k^{-1/2}e^{-u\tilde g_k}.\label{ap:eq:phi-high}
 \end{align}
 dominated by the smallest exponents $\lambda_{\min}$ and $\tilde g_{\min}=g_{\min}/\eta$.  When
 $g_{\min}>\eta\lambda_{\min}$ the ratio of the second line to the first is
@@ -576,11 +580,11 @@ $u^\ast_0=\nu/\chi$ through
 $\nu=\ln\frac{d\,C_{\rm mod}}{\mu_\lambda C_{\rm fin}}-\frac12\ln\frac{g_{\min}}{\eta\lambda_{\min}}$
 and $\chi=g_{\min}/\eta-\lambda_{\min}$, and only via $C_{\rm mod}/C_{\rm fin}=L/(L-1)$
 (Lemma~4) and $\eta=1+(d-1)/(d(M-1))$:
-\begin{equation}
+\begin{multline}
  \frac{\partial\ln u^\ast_0}{\partial\ln(M-1)}
- =\frac{1}{\nu}\frac{L}{2(L-1)}\frac{\partial L}{\partial\ln(M-1)}
+ =\frac{1}{\nu}\frac{L}{2(L-1)}\frac{\partial L}{\partial\ln(M-1)}\\
  -\frac{u^\ast_0g_{\min}}{\eta\chi}\frac{\partial\eta}{\partial\ln(M-1)},
-\end{equation}
+\end{multline}
 whose two terms are $O(1/\ln M)$ and $O(1/M)$.  The correction to the leading law is therefore
 $\ln\ln M$ in the numerator and $1/M$ in $\eta$.  Nothing else depends on $N_t$, $N_{\rm RF}$ or the
 propagation profile except through $\lambda_{\min}$ and $g_{\min}$ of the reduced channel, which is
@@ -594,11 +598,12 @@ Let $\Delta(s)=R_{\rm THP}(s)-R_{\rm SVD}(s)$, $\Delta(\tau)=0$, $c=\Delta'(\tau
 be the density of operating points with $p_{\max}=\sup p$.  A predictor returning $\hat\tau$ selects
 the wrong branch exactly between $\hat\tau$ and $\tau$, where the loss is
 $|\Delta(s)|=|c(s-\tau)+O((s-\tau)^2)|$, so
-\begin{equation}
- \E\big[|\Delta(s)|\mathbf 1\{\hat\tau<s<\tau\ \text{or}\ \tau<s<\hat\tau\}\big]
- \le p_{\max}\!\int_{\min(\tau,\hat\tau)}^{\max(\tau,\hat\tau)}\!\!\big(c|s-\tau|
- +O(|s-\tau|^2)\big)ds=\tfrac12p_{\max}c(\hat\tau-\tau)^2+O(|\hat\tau-\tau|^3).
-\end{equation}
+\begin{multline}
+ \E\big[|\Delta(s)|\,\mathbf 1\{s\ \text{between}\ \hat\tau\ \text{and}\ \tau\}\big]\\
+ \le p_{\max}\!\!\int_{\min(\tau,\hat\tau)}^{\max(\tau,\hat\tau)}\!\!\big(c|s-\tau|
+ +O(|s-\tau|^2)\big)ds\\
+ =\tfrac12p_{\max}c(\hat\tau-\tau)^2+O(|\hat\tau-\tau|^3).
+\end{multline}
 For the first bound, if $\widetilde\Delta$ is the modelled difference with
 $\sup_{\mathcal I}|\Delta-\widetilde\Delta|\le E_R$, then at a model root
 $|\Delta(\hat\tau)|\le E_R$, while the mean value theorem and $\Delta'\ge c$ give
@@ -614,11 +619,11 @@ and at $d=2$ the same $E_R$ with $c=\SlopeDTwo$ predicts $2.3$~dB at $\RegretDTw
 Per user, flatten the channel to $h\sim\CN(0,R_h)$, observe $y=h+w$, $w\sim\CN(0,nv\,\mathbf I)$, and
 write $\hat h=Ky$ with $K=R_h(R_h+nv\,\mathbf I)^{-1}$ and $e=h-\hat h$.  Orthogonality
 $\E[e\hat h^H]=R_hK^H-\E[\hat h\hat h^H]=0$ holds by construction of $K$, and
-\begin{equation}
- R_e=\E[ee^H]=(\mathbf I-K)R_h(\mathbf I-K)^H+nv\,KK^H
- =R_h-KR_h=nv\,R_h(R_h+nv\,\mathbf I)^{-1},
+\begin{align}
+ R_e&=\E[ee^H]=(\mathbf I-K)R_h(\mathbf I-K)^H+nv\,KK^H\notag\\
+ &=R_h-KR_h=nv\,R_h(R_h+nv\,\mathbf I)^{-1},
  \label{ap:eq:re}
-\end{equation}
+\end{align}
 where the second equality uses $K(R_h+nv\,\mathbf I)=R_h$.  In the eigenbasis
 $R_h=\sum_j\mathrm{eig}_j v_jv_j^H$ this is \eqref{eq:csi-lmmse}, and $R_e$ is deterministic: it
 depends on the prior spectrum and the pilot quality but not on the realization, which is what makes
@@ -725,10 +730,10 @@ not a finite-replica, mismatched finite-SNR metric.
 
 \begin{proposition}[Matched scalar deficit asymptotics]
 With $q(u)=Q(\sqrt{\delta^2u/2})$, as $u\to\infty$,
-\begin{equation}
- m-I_A(u)=C_A q(u)[1+o(1)],\quad C_A=\frac{4\pi(L-1)}{L\ln2},\qquad
- m-I_W(u)=C_W q(u)[1+o(1)],\quad C_W=\frac{4\pi}{\ln2},
-\end{equation}
+\begin{align}
+ m-I_A(u)&=C_A q(u)[1+o(1)],& C_A&=\frac{4\pi(L-1)}{L\ln2},\notag\\
+ m-I_W(u)&=C_W q(u)[1+o(1)],& C_W&=\frac{4\pi}{\ln2},
+\end{align}
 so $C_W/C_A=L/(L-1)$, i.e.\ $8/7$ for 64-QAM.
 \end{proposition}
 \emph{Proof.}  This is Lemma~4 restated for the wrapped and finite scalar references: the local
@@ -762,21 +767,22 @@ normalization divisor $2$.
 \subsection{Exact deficit quadrature}
 \label{ap:pn:quadrature}
 The receiver metric of \texttt{classical/bicm\_metrics.py} is, per stream,
-\begin{equation}
- \mathrm{GMI}(\gamma)=m-\sum_{b=1}^{m}\mathbb E_{x,n}
- \log_2\!\big(1+e^{-(2c_b-1)L_b}\big),\qquad
- L_b=\log\!\!\sum_{x':b(x')=0}\!\!e^{-d^2}-\log\!\!\sum_{x':b(x')=1}\!\!e^{-d^2},
-\end{equation}
+\begin{align}
+ \mathrm{GMI}(\gamma)&=m-\sum_{b=1}^{m}\mathbb E_{x,n}
+ \log_2\!\big(1+e^{-(2c_b-1)L_b}\big),\notag\\
+ L_b&=\log\!\!\sum_{x':b(x')=0}\!\!e^{-d^2}-\log\!\!\sum_{x':b(x')=1}\!\!e^{-d^2},
+\end{align}
 with $d^2=|y-\sqrt\gamma x'|^2$, $y=\sqrt\gamma x+n$, $n\sim\mathcal{CN}(0,1)$ and
 $c_b=b(x)$.  A square Gray $M$-QAM is a product of two identical Gray $L$-PAM axes,
 $L=\sqrt M$, and the metric is additive over the axes, so
 $D_M(\gamma)=2D_{\rm axis}(\gamma)$ with
 \begin{equation}
- D_{\rm axis}(\gamma)=\log_2L-\frac1L\sum_{a}\mathbb E_{z\sim\mathcal N(0,1)}
- \sum_{b}\log_2\!\big(1+e^{-\mathrm{sgn}_b(a)\,\mathrm{LLR}_b(a,z,\gamma)}\big).
+ D_{\rm axis}(\gamma)=\log_2L-\frac1L\sum_{a}\mathbb E_{z}
+ \sum_{b}\log_2\!\big(1+e^{-\mathrm{sgn}_b(a)\,L_b(a,z,\gamma)}\big),
  \label{ap:eq:daxis}
 \end{equation}
-The THP receiver folds modulo $V=L\delta$ and matches against the replica set of
+with $z\sim\mathcal N(0,1)$ and $L_b$ as above.  The THP receiver folds modulo $V=L\delta$
+and matches against the replica set of
 radius $J$, which changes only the candidate set in \eqref{ap:eq:daxis}: candidates
 become $a+kV$, $|k|\le J$, carrying the label of $a$.  Both variants are therefore
 one-dimensional integrals over the same noise law.

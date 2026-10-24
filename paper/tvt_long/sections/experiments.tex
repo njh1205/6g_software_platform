@@ -90,7 +90,7 @@ crossing of \eqref{eq:ratesvd}--\eqref{eq:ratethp} on the same spectra.  Max vio
 payload by which any rotation beats the uniform diagonal at $5$~dB, bits per user.  UCD$-$WF:
 uniform equal-power payload minus finite-alphabet water-filling at $\ge25$~dB, bits per user;
 negative means water-filling is better.}
-\label{tab:opt}\footnotesize
+\label{tab:opt}\scriptsize
 \input{optimality_table}
 \end{table}
 
@@ -141,7 +141,7 @@ configuration transfer, not about $100\ \mu$s.
 \centering\caption{Matched batch-one cost on one pinned Xeon core, reference
 configuration. MAE/regret: archived $200$-channel test set, UCD branch, $2.5$-dB
 reference grid. The shared $\FrontMs$-ms front end is excluded.}
-\label{tab:bench}\footnotesize
+\label{tab:bench}\scriptsize
 \input{selector_table}
 \end{table}
 
@@ -178,12 +178,12 @@ Newton steps against the simulated receiver crossing.  CDL-C produces no upward
 crossing inside $[5,35]$ dB: its strong line-of-sight component keeps the parallel
 branch ahead throughout, i.e.\ the switching problem is degenerate and the correct
 policy is constant-SVD.}
-\label{tab:gen}\footnotesize
-\begin{tabular}{lcccc}
+\label{tab:gen}\scriptsize
+\setlength{\tabcolsep}{3pt}\begin{tabular}{lcccc}
 \hline
-pool & crossing (dB) & frac.\ with crossing & MAE gmd (dB) & MAE ucd (dB)\\
+pool & cross.\ dB & frac. & MAE gmd & MAE ucd\\
 \hline
-CDL-A, $N_t{=}64$, $N_{\rm RF}{=}32$ (ref.) & 20.30 / 20.09 & 1.00 & 0.060 & 0.067\\
+CDL-A ref., $N_t{=}64$, $N_{\rm RF}{=}32$ & 20.30 / 20.09 & 1.00 & 0.060 & 0.067\\
 CDL-A, $N_t{=}128$, $N_{\rm RF}{=}64$ & 18.52 / 18.38 & 1.00 & 0.061 & 0.065\\
 Rayleigh i.i.d., $N_t{=}64$ & 26.19 / 26.14 & 1.00 & 0.095 & 0.098\\
 CDL-C, $N_t{=}64$ & --- & 0.00 & --- & ---\\

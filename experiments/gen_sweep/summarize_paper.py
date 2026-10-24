@@ -199,9 +199,9 @@ def main():
     _tu = runs.get(C, {}).get('measured_tri_res_mean', {}).get('ucd', 0)
     mac['TriUcd'] = sci(_tu) if _tu else 'n/a'
     # ================= tables =================
-    lines = [r'\begin{tabular}{llcccccc}', r'\toprule',
-             r'$M$ & $d$ & $K$ & ceiling & \multicolumn{2}{c}{mean model error} & per-channel MAE & high-MC MAE \\',
-             r' & & & bit/s/Hz & SVD & THP & SVD / THP & SVD \\', r'\midrule']
+    lines = [r'\setlength{\tabcolsep}{3pt}\begin{tabular}{llcccccc}', r'\toprule',
+             r'$M$ & $d$ & $K$ & ceil. & \multicolumn{2}{c}{mean err.} & MAE & hi-MC \\',
+             r' & & & b/s/Hz & SVD & THP & SVD/THP & SVD \\', r'\midrule']
     for key in order + [(64, 4, 4)]:
         r = runs.get(key)
         if not r:
@@ -253,13 +253,13 @@ def main():
     reg += [r'\bottomrule', r'\end{tabular}']
     (P / 'transfer_table.tex').write_text('\n'.join(hdr + reg) + '\n')
 
-    sel = [r'\begin{tabular}{lrrrrr}', r'\toprule',
-           r'Selector & ms & MAE dB & regret & params & training data \\', r'\midrule']
-    sel.append('Fixed cut (22.5 dB) & %s & %s & %s & 0 & 600 channels \\\\' % (
+    sel = [r'\setlength{\tabcolsep}{3pt}\begin{tabular}{lrrrrr}', r'\toprule',
+           r'Selector & ms & MAE dB & regret & params & labels \\', r'\midrule']
+    sel.append('Fixed cut (22.5 dB) & %s & %s & %s & 0 & 600 ch \\\\' % (
         f(tvt.get('latency', {}).get('fixed_decision', {}).get('median_us', 0.744) / 1000, 3) if False else '0.001',
         f(sc.get('fixed', {}).get('mae_coarse_reference_db'), 3),
         f(sc.get('fixed', {}).get('mean_regret'), 5)))
-    sel.append('Log-energy regression & 0.018 & %s & %s & 2 & 600 channels \\\\' % (
+    sel.append('Log-energy regression & 0.018 & %s & %s & 2 & 600 ch \\\\' % (
         f(sc.get('ols', {}).get('mae_coarse_reference_db'), 3), f(sc.get('ols', {}).get('mean_regret'), 5)))
     sel.append('$Q$-proxy bisection & 0.136 & %s & %s & 0 & none \\\\' % (
         f(sc.get('q_proxy_bisection', {}).get('mae_coarse_reference_db'), 3),
@@ -271,17 +271,17 @@ def main():
         f(lat.get('fast_newton5', {}).get('median_us', 0) / 1000, 3),
         f(ab.get('closed_form_fast_newton5', ab.get('closed_form_brent', {})).get('mae_db'), 4),
         f(ab.get('closed_form_fast_newton5', ab.get('closed_form_brent', {})).get('regret_bit'), 5)))
-    sel.append('Attention $h=32$ & %s & %s & %s & 6{,}594 & 600 channels + %.0f s \\\\' % (
+    sel.append('Attention $h=32$ & %s & %s & %s & 6{,}594 & 600 ch, %.0f s \\\\' % (
         f(lat_.get('attention32_batch1', {}).get('median_us', 0) / 1000, 3),
         f(sc.get('attention32', {}).get('mae_coarse_reference_db'), 3),
         f(sc.get('attention32', {}).get('mean_regret'), 5),
         tvt.get('training', {}).get('32', {}).get('training_s', 9.79)))
-    sel.append('Attention $h=128$ & %s & %s & %s & 100{,}098 & 600 channels + %.0f s \\\\' % (
+    sel.append('Attention $h=128$ & %s & %s & %s & 100{,}098 & 600 ch, %.0f s \\\\' % (
         f(lat_.get('attention128_batch1', {}).get('median_us', 0) / 1000, 3),
         f(sc.get('attention128', {}).get('mae_coarse_reference_db'), 3),
         f(sc.get('attention128', {}).get('mean_regret'), 5),
         tvt.get('training', {}).get('128', {}).get('training_s', 26.75)))
-    sel.append('Receiver bisection (0.1 dB) & %s & -- & -- & 0 & none \\\\' % f(7383.0, 0))
+    sel.append('Receiver bisection, 0.1 dB & %s & -- & -- & 0 & none \\\\' % f(7383.0, 0))
     sel += [r'\bottomrule', r'\end{tabular}']
     (P / 'selector_table.tex').write_text('\n'.join(sel) + '\n')
 
@@ -330,8 +330,8 @@ def main():
         mac['EpoThpMin'] = f(cac.get('min_thp_stream_snr_at_crossing'), 2)
         mac['EpoHiGain'] = f(e['rotation_optimality']['mmse_sic']['high_snr_gain_over_best_rotation_bits'], 4)
 
-    opt = [r'\begin{tabular}{lccccccc}', r'\toprule',
-           r'$M$ & $\gamma_{\rm cvx}^{\rm fin}$ & $\gamma_{\rm cvx}^{\rm mod}$ & onset ZF (dB) & onset MMSE (dB) & crossing (dB) & max viol.\ @5 dB & UCD$-$WF @25 dB \\',
+    opt = [r'\setlength{\tabcolsep}{3pt}\begin{tabular}{lccccccc}', r'\toprule',
+           r'$M$ & $\gamma_{\rm cvx}^{\rm fin}$ & $\gamma_{\rm cvx}^{\rm mod}$ & ZF onset & MMSE onset & crossing & viol.@5dB & UCD$-$WF \\',
            r'\midrule']
     for M in (16, 64, 256):
         x = sfx[M]
