@@ -16,17 +16,10 @@ reduced channel is
 whose $d$ dominant singular values are $\sigma_{k,i}$ and
 $\lambda_{k,i}=\sigma_{k,i}^2$.
 
-\textbf{Lemma 1 (power-preserving reduction).} \emph{For
-$\mathbf B_k=\mathbf N_k\mathbf C_k^{-1/2}\mathbf P_k$ with $\mathbf P_k$ unitary,
-$\|\mathbf F\mathbf B_k\|_F^2=\|\mathbf P_k\|_F^2$ and
-$\mathbf H_j\mathbf F\mathbf B_k=\mathbf0$ for $j\ne k$.}
-\emph{Proof:} insert $\mathbf C_k$ inside the trace; the second claim is the BD
-null-space condition.\hfill$\square$
-
-Lemma~1 is what makes the two candidate branches comparable at equal waveform power:
-after \eqref{eq:whitened} each user faces an ordinary $d\times d$ MIMO channel with
-the same nominal budget, and the branch choice is a decomposition choice, not a power
-choice.  Branch~A is parallel SVD transmission with per-stream detection.  Branch~B
+Because $\mathbf T_k^H\mathbf T_k=\mathbf I$, the reduction preserves the nominal
+Frobenius power of any digital matrix and the BD null space, so after \eqref{eq:whitened}
+each user faces an ordinary $d\times d$ MIMO channel at the same budget and the branch
+choice is a decomposition choice, not a power choice (proof in Appendix~\ref{ap:proofs}).  Branch~A is parallel SVD transmission with per-stream detection.  Branch~B
 is an equalized decomposition with data-domain Tomlinson--Harashima precoding, in two
 variants: GMD ($\gamma$-independent geometric-mean diagonal) and MMSE-UCD
 ($\gamma$-dependent equal output SINR).  Neither branch, nor the RF network, nor the
@@ -41,12 +34,9 @@ MMSE feedback filter gives output SINRs whose product obeys}
  \label{eq:product-transfer}
 \end{equation}
 \emph{so the equalized choice is
-$u_{k,\rm eq}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$.}
-\emph{Proof:} QR-factorize the augmented matrix
-$[\sqrt\rho\,\mathbf A_k;\mathbf I_d]\boldsymbol\Omega_k=\mathbf Q_k\mathbf R_k$; its
-Gram determinant equals both $\prod_i|R_{k,ii}|^2$ and
-$\prod_i(1+\rho\lambda_{k,i})$, and the ideal MMSE-feedback SINR is
-$u_{k,i}=|R_{k,ii}|^2-1$ \cite{Jiang2005UCD,Yang2025MARTBICM}.\hfill$\square$
+$u_{k,\rm eq}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$.}  This is the augmented-QR
+Gram identity $u_{k,i}=|R_{k,ii}|^2-1$ of \cite{Jiang2005UCD,Yang2025MARTBICM}, proved for
+these coordinates in Appendix~\ref{ap:proofs}.
 
 Define the expected rate difference
 \begin{equation}
@@ -63,16 +53,10 @@ rather than assumed --- in every configuration studied, $\Delta$ has a unique up
 crossing for all but two of $500$ held-out channels, and those two are at $d=2$ where
 the branches become equal over several dB.
 
-\textbf{Proposition 1 (analytical-root transfer).} \emph{Let $\widetilde\Delta$ be a
-surrogate with root $\widetilde\tau$ in an interval $\mathcal I\ni\tau$, let
-$c=\inf_{\mathcal I}\Delta'>0$, and let
-$E_R=\sup_{\mathcal I}|\Delta-\widetilde\Delta|$.  Then
-$|\widetilde\tau-\tau|\le E_R/c$.}
-\emph{Proof:} $|\Delta(\widetilde\tau)|\le E_R$ and the mean value theorem give
-$|\Delta(\widetilde\tau)|\ge c|\widetilde\tau-\tau|$.\hfill$\square$
-
-Proposition~1 states the only accuracy claim this paper makes about a model-based
-threshold: the threshold error is the \emph{rate} error divided by the local slope.
-Both quantities are measured in Section~\ref{sec:exp}, which is why the same model can
-be excellent at $d=4$ and useless in dB terms at $d=2$ while remaining harmless in
-rate terms.
+\textbf{Proposition 1 (analytical-root transfer).} \emph{If a surrogate
+$\widetilde\Delta$ with root $\widetilde\tau$ satisfies
+$E_R=\sup_{\mathcal I}|\Delta-\widetilde\Delta|$ and $c=\inf_{\mathcal I}\Delta'>0$ on an
+interval $\mathcal I\ni\tau$, then $|\widetilde\tau-\tau|\le E_R/c$ (mean value theorem;
+Appendix~\ref{ap:proofs}).}  This is the only accuracy claim made about a model-based
+threshold, and both sides are measured in Section~\ref{sec:exp}: the same model is
+excellent at $d=4$ and useless in dB at $d=2$ while remaining harmless in rate terms.

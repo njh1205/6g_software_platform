@@ -43,48 +43,7 @@ A folded stream is uniform over the Voronoi interval of side $V=L\delta_M$ and
 therefore carries $M/(M-1)$ times the QAM power per axis.  Averaging over the $d$
 streams of a user gives exactly \eqref{eq:eta}, and the chain's waveform-power
 calibration divides every stream gain by $\eta$.}
-The chain measures this quantity independently: its raw waveform power ratio is
-$\RawSvd$, $\RawGmd$, $\RawUcd$ for SVD/GMD/UCD at $(M,d)=(64,4)$ and
-$\RawGmdA$, $\RawGmdB$, $\RawGmdC$ at $(M,d)=(16,4),(256,4),(64,2)$,
-against the derived $\EtaA$, $\EtaB$, $\EtaC$, $\EtaD$ (worst relative deviation
-$0.8\%$, at the smallest constellation).
-
-With $\gamma^{\rm gmd}_k=\rho g_k/\eta$ and, from Lemma~2,
-$\gamma^{\rm ucd}_k=\big[\big(\prod_i(1+\rho\lambda_{k,i})\big)^{1/d}-1\big]/\eta$,
-the branch rates are
-\begin{align}
- R_{\rm SVD}(\rho)&=Tm-\sum_{k,i}D^{\rm fin}_M(\rho\lambda_{k,i}),\label{eq:ratesvd}\\
- R_{\rm THP}(\rho)&=Tm-d\sum_{k}D^{\rm mod}_M(\gamma^{\bullet}_k(\rho)).\label{eq:ratethp}
-\end{align}
-Equations \eqref{eq:ratesvd}--\eqref{eq:ratethp} are the whole model: block-diagonalisation
-removes inter-user interference, the parallel branch leaves the streams independent,
-and THP removes the strictly triangular part, so each branch is a bank of scalar
-bit-metric channels whose only coupling is the shared waveform budget $\eta$.
-\textbf{Proposition 2 (high-SNR branch ordering).} \emph{Under the equal-output
-reference of Lemma~2, the equalized branch serves every stream of user $k$ at
-$\gamma^{\bullet}_k\in[\rho g_k/\eta,\ u_{k,\rm eq}/\eta]$ with
-$u_{k,\rm eq}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$, while the parallel
-branch serves stream $i$ at $\rho\lambda_{k,i}$.  Lemma~2 with the bounded
-geometric transfer
-\begin{equation}
- u_{k,\rm eq}\;\ge\;\rho g_k\;\ge\;\rho\min_i\lambda_{k,i},
- \label{eq:sinr-order}
-\end{equation}
-holds for every $\rho$, with equality only for a flat spectrum, so the equalized
-worst stream is never weaker than the parallel worst stream up to the shared
-waveform calibration $\eta$.  Because the bit-metric deficit decreases in its
-argument and its high-SNR asymptote decays exponentially, whenever
-$g_k>\eta\min_i\lambda_{k,i}$ the parallel deficit is dominated by the weakest
-stream while the equalized deficit is that of $d$ equal streams, and
-$dD^{\rm mod}_M(\rho g_k/\eta)\le D^{\rm fin}_M(\rho\min_i\lambda_{k,i})$ for all
-sufficiently large $\rho$; hence $R_{\rm THP}\ge R_{\rm SVD}$ at high SNR.  The
-near-flat complementary regime $g_k\le\eta\min_i\lambda_{k,i}$ is the degenerate
-case characterized by Corollary~2.}
-\emph{Proof (Appendix~\ref{ap:pn:highsnr}):} \eqref{eq:sinr-order} is Lemma~2 plus the
-Maclaurin--AM--GM bound $e_j\ge\binom dj g_k^{j}$ on the elementary symmetric sums; the deficit
-comparison then follows from Lemma~4's exponent $a=\delta_M^2/4$, since the worst-term ratio grows
-like $\exp(\rho a(g_k/\eta-\min_i\lambda_{k,i}))$ and dominates the factor $d$.\hfill$\square$
-
+The chain measures this ratio independently; the check is in Section~\ref{sec:exp}.
 
 \subsection{Equal-power optimality of the uniform branch}
 \label{sec:optimal}
@@ -121,28 +80,22 @@ $\phi''(s)=-\kappa_1e^s+O(e^{2s})<0$, so Jensen reverses below a threshold $\gam
 equalization becomes the worst choice for the sum deficit.  The crossing of
 Section~\ref{sec:threshold} is this concave-to-convex transition of one scalar deficit: the parallel
 branch is the most spread member of the same equal-power family and the uniform branch its barycentre.}
-The proof is in Appendix~\ref{ap:pn:optimal}; $\gamma_{\rm cvx}$, the machine-precision check of (a)
+\emph{Proof of (a),(b).}  With $\mathbf B=\boldsymbol\Lambda_k^{1/2}\boldsymbol\Phi
+=\mathbf Q\mathbf R$, $\mathbf R^H\mathbf R=\boldsymbol\Phi^H\boldsymbol\Lambda_k
+\boldsymbol\Phi$, so $\prod_i|r_{ii}|^2=\det(\mathbf R^H\mathbf R)=\prod_i\lambda_{k,i}$
+because $|\det\boldsymbol\Phi|=1$; the augmented QR of Lemma~2 gives the MMSE identity the same
+way.  The arithmetic--geometric mean inequality then gives $\min_i\gamma_i\le(\prod_i\gamma_i)^{1/d}
+=\bar\gamma_k$, with equality only for a constant diagonal, and both bounds are attained by the
+GMD and UCD constructions \cite{Jiang2005GMD,Jiang2005UCD}.  Since $D^{
+m mod}_M$ is strictly
+decreasing, the uniform rotation maximizes the worst-stream payload.\hfill$\square$
+Parts (c)--(e) are proved in Appendix~\ref{ap:pn:optimal}; $\gamma_{\rm cvx}$, the machine-precision check of (a)
 and the comparison against $\EpoRot$ Haar-random rotations per user are in
 Section~\ref{sec:optexp}.  The statement is scoped to the equal per-stream power the chain allocates,
 and unequal power is measured against it there rather than absorbed into it.
 
-\subsection{Validation against the physical receiver}
-Table~\ref{tab:ratemodel} compares \eqref{eq:ratesvd}--\eqref{eq:ratethp} with the
-simulated payload rate of the unchanged chain on $100$ held-out CDL-A groups per
-configuration ($256$ symbols $\times2$ repeats, the paper's reference Monte-Carlo
-budget).  The \emph{mean} model error over channels is below $\RateModelSvdMax$
-bit/s/Hz for SVD and below $\RateModelGmdMax$ bit/s/Hz for the THP branch at every
-SNR of the sweep, i.e.\ below $0.05\%$ of the ceiling, while the per-channel scatter
-of $\RateModelScatter$ bit/s/Hz equals the Monte-Carlo scatter of the reference
-itself.  The high-Monte-Carlo repetition ($1024\times4$ symbols, $40$ channels)
-reduces the per-channel scatter to $\RateModelHighMc$ bit/s/Hz without changing the
-mean error, which confirms that the residual is reference noise rather than model
-error.
-
-\begin{table}[t]
-\centering\caption{Rate model \eqref{eq:ratesvd}--\eqref{eq:ratethp} versus the
-simulated physical receiver. Mean error is over channels at each SNR; MAE is over
-channels and SNRs. Ceiling $=Tm$ bit/s/Hz.}
-\label{tab:ratemodel}\scriptsize
-\input{rate_model_table}
-\end{table}
+\subsection{Validation}
+Nothing in \eqref{eq:ratesvd}--\eqref{eq:ratethp} is fitted: the deficits are a deterministic
+constellation quadrature and $\eta$ is a second-moment computation.  All three are checked against
+the simulated chain in Section~\ref{sec:exp} (Table~\ref{tab:ratemodel}, and the waveform-power and
+coefficient checks reported there).

@@ -8,91 +8,45 @@ high-SNR asymptotic is used as a finite-SNR error bound, and no constant is fitt
 
 \section{Proofs of the Model and Threshold Results}\label{ap:proofs}
 \subsection{Exact RF--BD reduction}
-Let the channel of user $k$ be $\mathbf H_k$, the fixed shared RF matrix be
-$\mathbf F$, and $\mathbf N_k$ be a full-column-rank BD basis satisfying
-$\mathbf H_j\mathbf F\mathbf N_k=0$ for $j\ne k$. Assume
-\[
- \mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k\succ0,\quad
- \mathbf T_k=\mathbf F\mathbf N_k\mathbf C_k^{-1/2}.
-\]
-This section assumes perfect CSI; with estimated-CSI BD the zero-interference
-statement holds for the design channel, not automatically for propagation.
-
-\begin{lemma}[Power-preserving reduction]
-$\mathbf T_k^H\mathbf T_k=\mathbf I$. For every digital matrix $\mathbf P_k$
-and every symbol vector $\mathbf v_k$ with second moment
-$\mathbf S_k=\E[\mathbf v_k\mathbf v_k^H]$,
-\begin{align}
- \|\mathbf T_k\mathbf P_k\|_F^2&=\|\mathbf P_k\|_F^2,\\
- \E\|\mathbf T_k\mathbf P_k\mathbf v_k\|^2
- &=\tr(\mathbf P_k\mathbf S_k\mathbf P_k^H),\\
- \mathbf H_j\mathbf T_k\mathbf P_k&=0,\qquad j\ne k.
-\end{align}
-Consequently the per-user reference channel is
-$\mathbf G_k=\mathbf H_k\mathbf T_k$ with exactly the same nominal budget.
-\end{lemma}
-\begin{proof}
-The identity
-$\mathbf T_k^H\mathbf T_k=\mathbf C_k^{-1/2}\mathbf C_k\mathbf C_k^{-1/2}
-=\mathbf I$ proves the two power equations by cyclic invariance of the trace.
-The interference equation follows by right-multiplying the BD null-space
-condition. No RF optimality assumption is used.
-\end{proof}
-The second equation is important: for THP, $\mathbf S_k$ need not equal
-$\mathbf I$, so nominal Frobenius power and actual waveform power are not
-interchangeable. The implemented receiver benchmark uses an independent
-waveform-power calibration set.
+With $\mathbf C_k=\mathbf N_k^H\mathbf F^H\mathbf F\mathbf N_k\succ0$ and
+$\mathbf T_k=\mathbf F\mathbf N_k\mathbf C_k^{-1/2}$, $\mathbf T_k^H\mathbf T_k=\mathbf I$, so for any
+digital matrix $\mathbf P_k$ and any symbol second moment $\mathbf S_k=\E[\mathbf v_k\mathbf v_k^H]$,
+\begin{equation}
+ \|\mathbf T_k\mathbf P_k\|_F^2=\|\mathbf P_k\|_F^2,\qquad
+ \E\|\mathbf T_k\mathbf P_k\mathbf v_k\|^2=\tr(\mathbf P_k\mathbf S_k\mathbf P_k^H),
+\end{equation}
+\begin{equation}
+ \mathbf H_j\mathbf T_k\mathbf P_k=0,\qquad j\ne k,
+\end{equation}
+by cyclic invariance of the trace and the BD null-space condition; no RF optimality is used.  The
+second identity matters because THP has $\mathbf S_k\ne\mathbf I$, so nominal Frobenius power and
+waveform power are not interchangeable.  Perfect CSI is assumed here: with estimated-CSI BD the
+zero-interference statement holds for the design channel, not automatically for propagation.
 
 \subsection{The output-SINR identity that can be transferred}
-Keep the $d$ selected singular modes of $\mathbf G_k$, writing
-$\mathbf A_k=\mathbf G_k\mathbf V_{k,d}$ and
-$\lambda_{k,i}=\sigma_{k,i}^2>0$. Let $\rho=10^{s/10}/(Kd)$ and
-$\boldsymbol\Omega_k$ be a $d\times d$ unitary right rotation. The augmented
-matrix is
+Keep the $d$ selected modes of $\mathbf G_k$, $\mathbf A_k=\mathbf G_k\mathbf V_{k,d}$,
+$\lambda_{k,i}=\sigma_{k,i}^2$, and let $\boldsymbol\Omega_k$ be a $d\times d$ unitary right rotation:
 \[
  \mathbf Z_k=\begin{bmatrix}\sqrt\rho\mathbf A_k\\\mathbf I_d\end{bmatrix}
- \boldsymbol\Omega_k=\mathbf Q_k\mathbf R_k,\qquad
- \mathbf Q_k^H\mathbf Q_k=\mathbf I_d.
+ \boldsymbol\Omega_k=\mathbf Q_k\mathbf R_k,\qquad \mathbf Q_k^H\mathbf Q_k=\mathbf I_d .
 \]
-
 \begin{lemma}[Ideal MMSE-feedback equal-output reference]
-For unit-covariance inputs and ideal error-free MMSE feedback, denote the
-output SINRs by $u_{k,i}=|R_{k,ii}|^2-1$. Then
+With unit-covariance inputs, ideal error-free feedback and $u_{k,i}=|R_{k,ii}|^2-1$,
 \begin{equation}
- \prod_i(1+u_{k,i})=\prod_i(1+\rho\lambda_{k,i}).\label{ap:eq:prod}
+ \prod_i(1+u_{k,i})=\prod_i(1+\rho\lambda_{k,i}),\label{ap:eq:prod}
 \end{equation}
-An equal-diagonal decomposition of $\mathbf Z_k$ produces
+and an equal-diagonal decomposition of $\mathbf Z_k$ gives
 \begin{equation}
  u_{k,\mathrm{eq}}(\rho)=\Big[\prod_i(1+\rho\lambda_{k,i})\Big]^{1/d}-1.\label{ap:eq:eqsinr}
 \end{equation}
 \end{lemma}
 \begin{proof}
-By the augmented QR factorization,
-\begin{align*}
- \det(\mathbf R_k^H\mathbf R_k)
- &=\det\!\left[\boldsymbol\Omega_k^H
- (\mathbf I+\rho\mathbf A_k^H\mathbf A_k)\boldsymbol\Omega_k\right]\\
- &=\det(\mathbf I+\rho\mathbf A_k^H\mathbf A_k)
- =\prod_i(1+\rho\lambda_{k,i}).
-\end{align*}
-Triangularity gives the determinant on the left as $\prod_i|R_{k,ii}|^2$.
-The standard ideal MMSE-feedback relationship
-$u_{k,i}=|R_{k,ii}|^2-1$ follows from the reciprocal conditional MMSE
-of each layer; it is the augmented-channel SINR convention used in
-UCD/MMSE-feedback designs \cite{Jiang2005UCD,Yang2025MARTBICM}.
-This proves \eqref{ap:eq:prod}. Equal diagonals make all $1+u_{k,i}$ equal;
-taking the positive $d$th root proves \eqref{ap:eq:eqsinr}. Such an augmented
-equal-diagonal factorization is attainable by GMD of $\mathbf Z_k$.
+$\det(\mathbf R_k^H\mathbf R_k)=\det[\boldsymbol\Omega_k^H(\mathbf I+\rho\mathbf A_k^H\mathbf A_k)
+\boldsymbol\Omega_k]=\prod_i(1+\rho\lambda_{k,i})$, and triangularity makes the left side
+$\prod_i|R_{k,ii}|^2$; $u_{k,i}=|R_{k,ii}|^2-1$ is the reciprocal conditional MMSE of each layer
+\cite{Jiang2005UCD,Yang2025MARTBICM}.  Equal diagonals make all $1+u_{k,i}$ equal, and such a
+factorization is attained by GMD of $\mathbf Z_k$.
 \end{proof}
-\paragraph{Exact meaning of reuse.}
-Lemma 1 puts the hybrid/BD reference in the same power-constrained MIMO
-coordinates. Lemma 2 transfers the determinant/SINR reference algebra.
-It does not replace finite-alphabet THP residual interference by Gaussian
-noise as an exact identity, nor prove that the implemented bit-metric rate
-is determined by \eqref{ap:eq:eqsinr} alone. When a scalar approximation
-$\phi_M$ from another transceiver design is adopted, its output SINR must use
-these coordinates and its receiver assumptions must be specified.
-
 \subsection{High-SNR ordering of the two branches}
 \label{ap:pn:highsnr}
 This section proves the high-SNR branch ordering used in the main text
@@ -115,47 +69,20 @@ with equality only for a flat spectrum, and, whenever $g_k>\eta\min_i\lambda_{k,
 \end{equation}
 for all sufficiently large $\rho$, so that $R_{\rm THP}\ge R_{\rm SVD}$ at high SNR.
 
-\begin{proof}
-Write $\prod_i(1+\rho\lambda_{k,i})=\sum_{j=0}^{d}\rho^{j}e_j$, where $e_j$ is
-the $j$-th elementary symmetric sum of the $\lambda_{k,i}$.  Each $j$-fold
-product contains every $\lambda_{k,i}$ exactly $\binom{d-1}{j-1}$ times, so
-AM--GM over the $\binom dj$ products gives
-$e_j\ge\binom dj(\prod_i\lambda_{k,i})^{j/d}=\binom dj g_k^{j}$, and therefore
-$\prod_i(1+\rho\lambda_{k,i})\ge\sum_j\binom dj(\rho g_k)^{j}=(1+\rho g_k)^d$,
-which is the first inequality of \eqref{ap:eq:pn-sinr-order}; the second is the
-ordinary AM--GM applied to $g_k^d=\prod_i\lambda_{k,i}$.  At the Alvarado
-deficit asymptote $D_M(\gamma)\sim c_M\gamma^{-1/2}e^{-\delta_M^2\gamma/4}$
-(the folded receiver carries the same exponent up to the boundary-count factor
-$L/(L-1)$), the ratio of the two sides of \eqref{ap:eq:pn-deficit-order} behaves as
-$\exp\!\big(\rho\delta_M^2(g_k/\eta-\min_i\lambda_{k,i})/4\big)$, which diverges
-in $\rho$ when $g_k>\eta\min_i\lambda_{k,i}$ and overcomes the fixed factor $d$;
-the remaining $d-1$ parallel terms carry larger spectral ratios and decay faster
-still.
-\end{proof}
-The condition $g_k>\eta\min_i\lambda_{k,i}$ is mild: $\eta-1=(d-1)/(d(M-1))$ is
-of order $1/M$, so it binds only when the spectrum is flat within a factor
-$1+O(1/M)$---exactly the near-degenerate regime Corollary~2 already flags at
-$d=2$, where the two branches are equal over several dB and the threshold is
-ill-conditioned rather than ill-posed.
+The condition $g_k>\eta\min_i\lambda_{k,i}$ binds only for a spectrum flat within $1+O(1/M)$, the
+near-degenerate $d=2$ regime of Corollary~2.
 
 \subsection{Equal-power optimality of the uniform diagonalisation}
 \label{ap:pn:optimal}
-This section proves Proposition~3.  The family is the one the chain can realize without new
-hardware: fixed RF stage, fixed BD basis, equal per-stream power $\rho$, a unitary rotation
-$\boldsymbol\Phi$ of the reduced channel's SVD basis, and either zero-forcing (ZF) or ideal
-MMSE successive interference cancellation (SIC) at the receiver.
-
-\emph{Step 0 (coordinates).}  Write $\mathbf A_k=\Gk\mathbf V_{k,d}
-=\mathbf U_k\boldsymbol\Lambda_k^{1/2}$ with
-$\boldsymbol\Lambda_k=\diag(\lambda_{k,1},\ldots,\lambda_{k,d})$ and set
-$\mathbf B=\boldsymbol\Lambda_k^{1/2}\boldsymbol\Phi=\mathbf Q\mathbf R$; the left unitary
+\emph{Step 0 (coordinates).}  With $\mathbf A_k=\Gk\mathbf V_{k,d}
+=\mathbf U_k\boldsymbol\Lambda_k^{1/2}$ and
+$\mathbf B=\boldsymbol\Lambda_k^{1/2}\boldsymbol\Phi=\mathbf Q\mathbf R$, the left unitary
 $\mathbf U_k$ changes neither the QR diagonal magnitudes nor the noise statistics and is dropped.
-With unit-power symbols of power $\rho$, ZF-SIC decodes row $i$ after removing rows $j>i$, so
-$\gamma_i^{\rm zf}=\rho|r_{ii}|^2$, and the shared waveform calibration of Lemma~3 divides every
-stream by $\eta$, giving \eqref{eq:family}.  The MMSE-feedback branch uses the augmented matrix
-$\mathbf Z=[\sqrt\rho\,\mathbf B;\ \mathbf I_d]=\mathbf Q_z\mathbf R_z$ of Lemma~2, whose diagonal
-satisfies $1+u_i=|r^z_{ii}|^2$.  A branch is therefore completely described by its vector
-$\boldsymbol\gamma$, and its payload is $\sum_i[m-D^{\rm mod}_M(\gamma_i)]$ bits per channel use.
+ZF-SIC decodes row $i$ after removing rows $j>i$, so $\gamma_i^{\rm zf}=\rho|r_{ii}|^2$; the
+waveform calibration of Lemma~3 divides every stream by $\eta$, giving \eqref{eq:family}.  The
+MMSE-feedback branch uses $\mathbf Z=[\sqrt\rho\,\mathbf B;\ \mathbf I_d]=\mathbf Q_z\mathbf R_z$
+with $1+u_i=|r^z_{ii}|^2$.  A branch is therefore its vector $\boldsymbol\gamma$, with payload
+$\sum_i[m-D^{\rm mod}_M(\gamma_i)]$.
 
 \emph{Step 1 (invariants, part (a)).}  Triangularity gives
 $\prod_i|r_{ii}|^2=\det(\mathbf R^H\mathbf R)$, and
@@ -163,22 +90,19 @@ $\prod_i|r_{ii}|^2=\det(\mathbf R^H\mathbf R)$, and
  \mathbf R^H\mathbf R=\mathbf B^H\mathbf B=\boldsymbol\Phi^H\boldsymbol\Lambda_k\boldsymbol\Phi ,
  \label{ap:eq:rh}
 \end{equation}
-whose determinant is $\prod_i\lambda_{k,i}$ because $|\det\boldsymbol\Phi|=1$.  Hence
+whose determinant is $\prod_i\lambda_{k,i}$ since $|\det\boldsymbol\Phi|=1$:
 \begin{equation}
  \prod_i\gamma_i^{\rm zf}=\Big(\frac{\rho}{\eta}\Big)^{d}\prod_i\lambda_{k,i}
  =\Big(\frac{\rho g_k}{\eta}\Big)^{d},
  \label{ap:eq:inv}
 \end{equation}
 \begin{equation}
- \prod_i\big(1+\eta\gamma_i^{\rm mmse}\big)=\prod_i\big(1+\rho\lambda_{k,i}\big) .
+ \prod_i\big(1+\eta\gamma_i^{\rm mmse}\big)=\prod_i\big(1+\rho\lambda_{k,i}\big) ,
  \label{ap:eq:inv2}
 \end{equation}
-the second by the same argument applied to $\mathbf Z^H\mathbf Z$ as in Lemma~2.  Both are exact
-algebra and hold for every $\boldsymbol\Phi$; they are verified numerically to $\EpoInvZf$ and
-$\EpoInvMmse$ in Section~\ref{sec:optexp}.  By \eqref{ap:eq:rh} and the Schur--Horn theorem the
-full vector satisfies $\eta\boldsymbol\gamma^{\rm zf}/\rho\prec\boldsymbol\lambda_k$, of which
-\eqref{ap:eq:inv} is the $j=d$ equality; only the product constraint is used below.  A rotation
-can redistribute the SNR product among streams but cannot create or destroy it.
+the second by the same argument on $\mathbf Z^H\mathbf Z$ as in Lemma~2.  By \eqref{ap:eq:rh} and
+Schur--Horn, $\eta\boldsymbol\gamma^{\rm zf}/\rho\prec\boldsymbol\lambda_k$; only the $j=d$ product
+equality is used below.
 
 \emph{Step 2 (max-min, part (b)).}  The arithmetic--geometric mean inequality gives
 \begin{equation}
@@ -186,206 +110,113 @@ can redistribute the SNR product among streams but cannot create or destroy it.
  \stackrel{\eqref{ap:eq:inv}}{=}\frac{\rho g_k}{\eta}=\bar\gamma_k^{\rm zf},
  \label{ap:eq:maxmin}
 \end{equation}
-with equality iff all $\gamma_i^{\rm zf}$ are equal, and the same applied to
-$1+\eta\gamma_i^{\rm mmse}$ yields $\min_i\gamma_i^{\rm mmse}\le u_{k,\rm eq}/\eta$ by
-\eqref{ap:eq:eqsinr}.  Both bounds are attained: GMD produces a unitary $\boldsymbol\Phi$ with
-$|r_{ii}|=g_k^{1/2}$ for all $i$ \cite{Jiang2005GMD} and UCD a constant augmented diagonal
-\cite{Jiang2005UCD}.  Since $D^{\rm mod}_M$ is strictly decreasing, maximizing $\min_i\gamma_i$
-maximizes the worst-stream payload, at every SNR and with no convexity assumption.  This is the
-part that matters for a coded chain with one code rate over the $d$ streams: the weakest stream
-sets the block error rate and no rotation can raise it above the uniform value.
+with equality iff all $\gamma_i^{\rm zf}$ are equal, and the same on $1+\eta\gamma_i^{\rm mmse}$
+gives $\min_i\gamma_i^{\rm mmse}\le u_{k,\rm eq}/\eta$ by \eqref{ap:eq:eqsinr}.  Both are attained
+by the GMD and UCD constructions \cite{Jiang2005GMD,Jiang2005UCD}, and $D^{\rm mod}_M$ is strictly
+decreasing, so the uniform rotation maximizes the worst-stream payload at every SNR.
 
-\emph{Step 3 (sum payload, part (c)).}  Let $s_i=\log\gamma_i$ and $\phi(s)=D^{\rm mod}_M(e^s)$.
-By \eqref{ap:eq:inv} every feasible vector satisfies $\sum_i s_i=d\log\bar\gamma_k^{\rm zf}$, so
-the uniform vector is the barycentre of the feasible hyperplane and
-$\bar s\mathbf 1\prec\mathbf s$ for every feasible $\mathbf s$.  If $\phi$ is convex on the span of
-the coordinates, Jensen gives
+\emph{Step 3 (sum payload, part (c)).}  With $s_i=\log\gamma_i$ and $\phi(s)=D^{\rm mod}_M(e^s)$,
+\eqref{ap:eq:inv} fixes $\sum_i s_i=d\log\bar\gamma_k^{\rm zf}$, so $\bar s\mathbf 1\prec\mathbf s$
+for every feasible $\mathbf s$.  If $\phi$ is convex on their span, Jensen gives
 \begin{equation}
  \sum_i D^{\rm mod}_M(\gamma_i)=\sum_i\phi(s_i)\ge d\,\phi(\bar s)
  =d\,D^{\rm mod}_M(\bar\gamma_k^{\rm zf}),
  \label{ap:eq:jensen}
 \end{equation}
-with equality only at $\mathbf s=\bar s\mathbf 1$; equivalently $\mathbf s\mapsto\sum_i\phi(s_i)$ is
-Schur-convex and the uniform vector is its unique minimizer.  For the MMSE branch the same argument
-runs in $y_i=\log(1+\eta\gamma_i)$ with $\tilde\phi(y)=D^{\rm mod}_M((e^y-1)/\eta)$, whose
-hyperplane is fixed by \eqref{ap:eq:inv}.
+with equality only at $\mathbf s=\bar s\mathbf 1$; equivalently $\sum_i\phi(s_i)$ is Schur-convex.
+The MMSE case runs in $y_i=\log(1+\eta\gamma_i)$ with
+$\tilde\phi(y)=D^{\rm mod}_M((e^y-1)/\eta)$, whose hyperplane is fixed by \eqref{ap:eq:inv2}.
 
-\emph{Step 4 (convexity is unconditional at high SNR).}  With
-$m(\gamma)=\partial\log D^{\rm mod}_M/\partial\log\gamma$ and $s=\log\gamma$,
-$\phi'=m\phi$ and
+\emph{Step 4 (convexity at high SNR).}  With $m(\gamma)=\partial\log D^{\rm mod}_M/\partial\log\gamma$,
 \begin{equation}
  \phi''(s)=\big(m^2+m'\big)\phi(s),\qquad m'=dm/ds=\gamma\,dm/d\gamma .
  \label{ap:eq:phipp}
 \end{equation}
-Lemma~4 gives $D^{\rm mod}_M=C_{\rm mod}\gamma^{-1/2}e^{-a\gamma}(1+O(t^{-2}))$ with
-$a=\delta_M^2/4=(M-1)/24$, hence $m=-\tfrac12-a\gamma+O(\gamma^{-1/2})$,
-$m'=-a\gamma+O(\gamma^{-1/2})$ and
+Lemma~4 gives $D^{\rm mod}_M=C_{\rm mod}\gamma^{-1/2}e^{-a\gamma}(1+O(t^{-2}))$, $a=\delta_M^2/4$, so
+$m=-\tfrac12-a\gamma+O(\gamma^{-1/2})$, $m'=-a\gamma+O(\gamma^{-1/2})$ and
 \begin{equation}
  m^2+m'=a^2\gamma^2+\tfrac14+O(\gamma^{-1/2})>0 ,
  \label{ap:eq:cvxmargin}
 \end{equation}
-so the convexity margin grows quadratically with SNR.  The same holds for $\tilde\phi$ because
-$\partial\log(e^y-1)/\partial y\to1$.
+and the same holds for $\tilde\phi$ since $\partial\log(e^y-1)/\partial y\to1$.
 
-\emph{Step 5 (concavity at low SNR, part (e)).}  The bit-metric generalized mutual information is
-analytic at $\gamma=0$ with positive slope, so
+\emph{Step 5 (concavity at low SNR, part (e)).}  From
 $D^{\rm mod}_M(\gamma)=m-\kappa_1\gamma+O(\gamma^2)$, $\kappa_1>0$
-(Appendix~\ref{ap:pn:rigor}), and $\phi''(s)=-\kappa_1e^s+O(e^{2s})<0$ for $\gamma$ small.  With
-Step~4, $\phi''$ has at least one zero; let $\gamma_{\rm cvx}(M)$ be the largest $\gamma$ at which
-convexity still fails, computed from the quadrature by evaluating $m^2+m'$ on a logarithmic grid.
-Below $\gamma_{\rm cvx}$ Jensen reverses: the sum deficit is \emph{maximized} by the uniform vector
-and minimized by concentrating the SNR product on as few streams as possible, which is exactly
-what $\boldsymbol\Phi=\mathbf I$ does, since the parallel branch's SNR vector
-$(\rho\lambda_{k,1},\ldots,\rho\lambda_{k,d})$ is the most spread member of the family.  The branch
-crossing of Theorem~1 is therefore the aggregate over users of one concave-to-convex transition of
-the same scalar deficit, and the two branches are its two extremal members.
+(Appendix~\ref{ap:pn:rigor}), $\phi''(s)=-\kappa_1e^s+O(e^{2s})<0$ for $\gamma$ small; with Step~4,
+$\phi''$ has a zero.  Let $\gamma_{\rm cvx}(M)$ be the largest $\gamma$ at which convexity still
+fails.  Below it Jensen reverses: the sum deficit is maximized by the uniform vector and minimized by
+concentrating the SNR product on as few streams as possible, which is what $\boldsymbol\Phi=\mathbf I$
+does, the parallel vector $(\rho\lambda_{k,1},\ldots,\rho\lambda_{k,d})$ being the most spread member
+of the family.
 
-\emph{Step 6 (ordering, part (d)).}  Proposition~2 proves $u_{k,\rm eq}\ge\rho g_k$ with equality
-only for a flat spectrum, and both criteria of Steps~2--3 increase in the common value of a uniform
-vector, so UCD weakly dominates GMD at every SNR and strictly whenever the reduced spectrum is not
-flat.  In the Gaussian limit UCD attains
-$d\log(1+u_{k,\rm eq})=\sum_i\log(1+\rho\lambda_{k,i})$, the equal-power sum capacity, so it gives
-up nothing to the parallel branch in the Shannon sense while equalizing every stream; at finite
-alphabet Step~3 turns that tie into a strict advantage above $\gamma_{\rm cvx}$.
+\emph{Step 6 (ordering, part (d)).}  $u_{k,\rm eq}\ge\rho g_k$ (Proposition~2) and both criteria
+increase in the common value of a uniform vector, so UCD dominates GMD, strictly unless the spectrum
+is flat; in the Gaussian limit UCD attains
+$d\log(1+u_{k,\rm eq})=\sum_i\log(1+\rho\lambda_{k,i})$, the equal-power sum capacity.
 
-\emph{Step 7 (scope).}  Two limits are part of the claim.  The family is restricted to equal
-per-stream power, which is what the chain allocates after its waveform calibration; unequal power is
-a different optimization, measured against UCD in Section~\ref{sec:optexp} rather than absorbed
-here.  And the MMSE branch assumes ideal error-free feedback, as in Lemma~2 and in the UCD
-literature \cite{Jiang2005UCD}; the implemented THP receiver folds instead, and the difference is
-the calibrated $\eta$ of Lemma~3 together with the periodic-replica bit metric whose deficit
-$D^{\rm mod}_M$ is used throughout.
+\emph{Step 7 (scope).}  Equal per-stream power is part of the hypothesis; unequal power is measured
+against UCD in Section~\ref{sec:optexp}.  The MMSE branch assumes ideal error-free feedback as in
+Lemma~2; the implemented THP receiver folds instead, the difference being the calibrated $\eta$ and
+the periodic-replica metric $D^{\rm mod}_M$.
 
 \subsection{From surrogate error to implemented-threshold error}
-Notation for this section only: $v\in\{S,U\}$ indexes the branch (parallel SVD, uniform THP);
-$R_v^{\rm impl}(s)$ is the \emph{simulated} payload rate of the implemented chain, i.e.\
-$R_S^{\rm impl}$ and $R_U^{\rm impl}$ are the physical counterparts of the modeled
-$R_{\rm SVD}$, $R_{\rm THP}$ of \eqref{eq:ratesvd}--\eqref{eq:ratethp}; $R_v^{\rm ref}$ is the
-matched scalar-reference rate; $\widetilde R_v$ is any surrogate model rate.
-Let $\Delta(s)=R_U^{\rm impl}(s)-R_S^{\rm impl}(s)$ and let
-$\widetilde\Delta(s)$ be the rate difference of any chosen surrogate,
-including $C_A D_Q$. The following is a finite-interval statement, independent
-of whether the surrogate was derived from a logistic or $Q$ expression.
+\label{ap:pn:transfer}
+Let $\Delta(s)=R_U^{\rm impl}(s)-R_S^{\rm impl}(s)$ with $v\in\{S,U\}$ indexing the branch,
+$R_v^{\rm impl}$ the simulated payload rate of the implemented chain (the physical counterpart of the
+modeled $R_{\rm SVD}$, $R_{\rm THP}$), $R_v^{\rm ref}$ a matched scalar reference and
+$\widetilde R_v$ any surrogate.
 
 \begin{theorem}[Local threshold transfer]\label{ap:thm:root}
-Let $\mathcal I=[a,b]$. Assume that $\Delta$ is continuously differentiable
-and $\Delta'(s)\ge c>0$ on $\mathcal I$, that $\widetilde\Delta$ is
-continuous, and that
-\[
- \sup_{s\in\mathcal I}|\Delta(s)-\widetilde\Delta(s)|\le E_R.
-\]
-If $\widetilde\Delta(a)<-E_R$ and $\widetilde\Delta(b)>E_R$, $\Delta$ has
-exactly one root $\tau\in\mathcal I$. Every surrogate root
-$\widetilde\tau\in\mathcal I$ satisfies
-\begin{equation}
- |\widetilde\tau-\tau|\le E_R/c.\label{ap:eq:rooterror}
-\end{equation}
-For a sign-bracketed bisection of the surrogate to width $\epsilon$, its
-midpoint $\widetilde\tau_\epsilon$ satisfies
-\begin{equation}
- |\widetilde\tau_\epsilon-\tau|\le\epsilon/2+E_R/c.
-\end{equation}
+On $\mathcal I=[a,b]$, let $\Delta$ be $C^1$ with $\Delta'\ge c>0$, $\widetilde\Delta$ continuous,
+$\sup_{\mathcal I}|\Delta-\widetilde\Delta|\le E_R$, $\widetilde\Delta(a)<-E_R$ and
+$\widetilde\Delta(b)>E_R$.  Then $\Delta$ has exactly one root $\tau\in\mathcal I$ and every surrogate
+root $\widetilde\tau\in\mathcal I$ satisfies $|\widetilde\tau-\tau|\le E_R/c$; the midpoint of an
+$\epsilon$-bracket of $\widetilde\Delta$ satisfies $|\widetilde\tau_\epsilon-\tau|\le\epsilon/2+E_R/c$.
 \end{theorem}
 \begin{proof}
-The endpoint margin implies $\Delta(a)<0<\Delta(b)$. The intermediate-value
-theorem supplies a root and $\Delta'\ge c$ gives strict monotonicity and
-uniqueness. At any surrogate root, $|\Delta(\widetilde\tau)|\le E_R$.
-The mean value theorem yields
-$|\Delta(\widetilde\tau)-\Delta(\tau)|\ge c|\widetilde\tau-\tau|$,
-proving \eqref{ap:eq:rooterror}. The final surrogate sign bracket contains
-at least one surrogate root; its midpoint is within $\epsilon/2$ of that
-root. The triangle inequality proves the last assertion. No surrogate
-monotonicity is needed for this local error bound, but it does not establish
-a globally unique surrogate crossing.
+The endpoint margins give $\Delta(a)<0<\Delta(b)$, so the intermediate value theorem supplies a root
+and $\Delta'\ge c$ makes it unique.  At a surrogate root $|\Delta(\widetilde\tau)|\le E_R$, and the mean
+value theorem gives $|\Delta(\widetilde\tau)-\Delta(\tau)|\ge c|\widetilde\tau-\tau|$.  A sign bracket
+contains a surrogate root, whose midpoint is within $\epsilon/2$ of it; the triangle inequality closes
+the last bound.  No surrogate monotonicity is needed, and no global uniqueness of the surrogate
+crossing is claimed.
 \end{proof}
 
-\paragraph{A receiver-level decomposition of $E_R$.}
-For a bit $B$ and its LLR $L$, set
-$\ell_B(L)=\log_2(1+\exp(-(2B-1)L))$. Direct differentiation gives
+\emph{Receiver-level decomposition of $E_R$.}  With $\ell_B(L)=\log_2(1+\exp(-(2B-1)L))$,
+$|\ell_B'(L)|\le1/\ln2$.  Coupling the implemented and reference demappers on identical bits and
+writing $D_v(s)=\sum_{k,i,b}\E|L^{\rm impl}_{v,k,i,b}-L^{\rm ref}_{v,k,i,b}|$ gives
+$|R_v^{\rm impl}-R_v^{\rm ref}|\le D_v/\ln2$, preserved by the chain's clipping at zero because
+positive-part clipping is $1$-Lipschitz.  With $A_v=|R_v^{\rm ref}-\widetilde R_v|$,
 \begin{equation}
- |\ell'_B(L)|\le1/\ln2.\label{ap:eq:llrlip}
+ E_R\le\sup_{s\in\mathcal I}\Big[\frac{D_S(s)+D_U(s)}{\ln2}+A_S(s)+A_U(s)\Big],
+ \label{ap:eq:fullerror}
 \end{equation}
-Couple the implemented and scalar-reference demappers on identical transmitted
-bits and let
-$D_v(s)=\sum_{k,i,b}\E|L^{\rm impl}_{v,k,i,b}-L^{\rm ref}_{v,k,i,b}|$
-for branch $v\in\{S,U\}$. By \eqref{ap:eq:llrlip} and the triangle inequality,
-\[
- |R_v^{\rm impl}-R_v^{\rm ref}|\le D_v/\ln2.
-\]
-Per-user clipping at zero preserves this inequality because positive-part
-clipping is 1-Lipschitz. If $A_v=|R_v^{\rm ref}-\widetilde R_v|$ is the
-scalar-approximation remainder, then
-\begin{equation}
- E_R\le\sup_{s\in\mathcal I}
- \left[\frac{D_S(s)+D_U(s)}{\ln2}+A_S(s)+A_U(s)\right].\label{ap:eq:fullerror}
-\end{equation}
-This identifies, rather than assumes away, the two error sources:
-receiver/model mismatch and scalar-rate approximation. Proposition~1 supplies
-only asymptotic information about $A_v$; a useful finite-SNR numerical bound
-requires additional control on the actual interval. A test-set MAE is not
-a uniform bound in \eqref{ap:eq:fullerror}.
-
-\begin{corollary}[Analytical initialization plus a residual predictor]
-If $|f_\theta(\mathcal H)-r^*(\mathcal H)|\le e_\theta$ with $r^*=\tau-\widetilde\tau$, then
-$\widehat\tau=\widetilde\tau_\epsilon+f_\theta(\mathcal H)$ satisfies
-$|\widehat\tau-\tau|\le\epsilon/2+e_\theta$.
-\end{corollary}
-\begin{proof}
-$\widehat\tau-\tau=(\widetilde\tau_\epsilon-\widetilde\tau)+(f_\theta-r^*)$ and the triangle
-inequality; the surrogate root in $r^*$ must be the bracketed one.
-\end{proof}
-A residual scheme pays the analytical root cost as well as inference, which is why the deployed
-predictor is the analytical root alone and why its measured latency excludes bisection.
+which separates receiver/model mismatch from scalar-rate approximation.  A test-set MAE is not a
+uniform bound in \eqref{ap:eq:fullerror}.
 
 \subsection{Folding power penalty $\eta$}
 \label{ap:pn:eta}
 \begin{lemma}[Folding power penalty]
 \label{ap:lem:eta}
-\emph{Let the THP encoder of one user transmit $x_1=s_1$ on the first stream and
-$x_i={\rm fold}_V(s_i-f_i)$ on the remaining $d-1$, where $f_i$ is the strictly triangular
-feedback and ${\rm fold}_V$ is the modulo-$V$ folding into the Voronoi interval of side
-$V=L\delta_M$.  If $s_i-f_i$ is independent of the folding lattice and uniform over a
-Voronoi cell, the per-user waveform power is $\eta$ times the QAM power with}
-\begin{equation*}
- \eta=1+\frac{d-1}{d(M-1)} .
-\end{equation*}
+\emph{If the encoder transmits $x_1=s_1$ and $x_i={\rm fold}_V(s_i-f_i)$, $i\ge2$, with
+$s_i-f_i$ uniform over the Voronoi cell of side $V=L\delta_M$, the per-user waveform power is
+$\eta=1+\frac{d-1}{d(M-1)}$ times the QAM power.}
 \end{lemma}
 \begin{proof}
-THP processes the $d$ streams of a user in order.  Stream $1$ has no feedback, so
-$x_1={\rm fold}(s_1)=s_1$ because every constellation point already lies in
-$[-V/2,V/2)$; its power is the QAM power $P_Q$.  For $i\ge2$ the transmitted symbol
-is $x_i={\rm fold}(s_i-f_i)$ where $f_i$ is the strictly triangular feedback.  Since
-$s_i-f_i$ is independent of the folding lattice in the operational regime, $x_i$ is
-uniform over the Voronoi interval of side $V=L\delta$, whose second moment per axis is
-$V^2/12=L^2\delta^2/12$, whereas the Gray $L$-PAM second moment per axis is
-$(L^2-1)\delta^2/12$.  The per-axis power ratio is therefore $L^2/(L^2-1)=M/(M-1)$
-and, averaging over the $d$ streams of one user,
+Stream $1$ is unfolded because every constellation point already lies in $[-V/2,V/2)$, so its power is
+the QAM power $P_Q$.  For $i\ge2$ the folded symbol is uniform over the Voronoi interval, with second
+moment per axis $V^2/12=L^2\delta_M^2/12$ against the Gray $L$-PAM value $(L^2-1)\delta_M^2/12$; the
+per-axis ratio is $L^2/(L^2-1)=M/(M-1)$, and averaging over the $d$ streams gives
 \begin{equation}
- \eta=\frac{1\cdot P_Q+(d-1)\frac{M}{M-1}P_Q}{d\,P_Q}
- =1+\frac{d-1}{d(M-1)}.
+ \eta=\frac{P_Q+(d-1)\frac{M}{M-1}P_Q}{d\,P_Q}=1+\frac{d-1}{d(M-1)} .
  \label{ap:eq:eta-der}
 \end{equation}
-The waveform-power calibration of the chain divides every stream gain by
-$\sqrt\eta$, so the effective per-stream SNR of a THP branch is
-$\rho\tilde g_k/\eta$; $\eta$ is not a free parameter and it is not the same quantity
-as the ``modulo loss'' of an infinite-constellation analysis, which would be
-$M/(M-1)$ for every stream.  Two hypotheses are used and neither is hidden: the first
-stream is not folded, and the folded symbol is uniform over its Voronoi cell.  The first is
-a property of the encoder; the second is the standard THP assumption and it is the reason
-the measured check below degrades at the smallest constellation, where $d-1=3$ folded
-streams over a coarse feedback support are furthest from uniform.
+The calibration divides every stream gain by $\sqrt\eta$, so a THP stream runs at
+$\rho\tilde g_k/\eta$.  Two hypotheses are used: the first stream is unfolded, and the folded symbol
+is Voronoi-uniform.
 \end{proof}
-
-\emph{Independent check.}  The chain measures its own raw waveform power against the
-nominal per-user budget (\texttt{raw\_waveform\_ratio}).  Measured versus
-\eqref{ap:eq:eta-der}: $(M,d)=(64,4)$: $1.01096/1.01089$ versus $1.011905$;
-$(16,4)$: $1.04179/1.04141$ versus $1.050000$; $(256,4)$: $1.00258/1.00260$ versus
-$1.002941$; $(64,2)$: $1.00773/1.00773$ versus $1.007937$; and $0.99976$--$0.99992$
-for the SVD branch, where no folding occurs and $\eta$ must be $1$.  The worst
-deviation is $0.8\%$ at the smallest constellation, where the modulo output is
-furthest from uniform because only $d-1=3$ of $4$ streams are folded and the feedback
-support is coarse.  The measured quantity is a power ratio, not a rate, so this check
-uses no rate labels.
+The measured check against \eqref{ap:eq:eta-der} is in Section~\ref{sec:valid}.  Note that $\eta$ is
+not the ``modulo loss'' $M/(M-1)$ of an infinite-constellation analysis.
 
 \subsection{Deficit coefficients and the ratio $L/(L-1)$}
 \label{ap:pn:coeff}
@@ -505,70 +336,58 @@ $7.3\times10^{-6}$ at $\gamma=50$ and $7.6\times10^{-5}$ at $\gamma=500$; the cr
 region of every configuration studied lies in $\gamma\in[3,400]$.  The offline build is
 $\TableBuildS$~s per modulation order on one core.
 
-\subsection{Proof of Theorem~1: existence, single crossing, closed form, Newton}
+\subsection{Proof of Theorem~1}
 \label{ap:pn:thm1}
 \begin{proof}[Proof of Theorem~1]
-\emph{Regularity.}  Both deficits are quadratures of a strictly positive, strictly decreasing
-function of $\gamma$ that is $C^1$ on $(0,\infty)$: differentiating the integrand of
-\eqref{eq:deficit} under the expectation is legitimate because
-$|\partial_\gamma\log_2(1+e^{-(2c_b-1)L_b})|$ is bounded on every compact set by an integrable
-multiple of $\gamma^{-1/2}$, and $L_b$ is smooth in $\gamma$ away from a measure-zero set of noise
-realizations on a decision boundary.  Hence $\Phi\in C^1(0,\infty)$ and its roots are attainable by
-bracketing.
+\emph{Regularity.}  Differentiating the integrand of \eqref{eq:deficit} under the expectation is
+legitimate because $|\partial_\gamma\log_2(1+e^{-(2c_b-1)L_b})|$ is bounded on compact sets by an
+integrable multiple of $\gamma^{-1/2}$ and $L_b$ is smooth in $\gamma$ off a measure-zero set; hence
+$\Phi\in C^1(0,\infty)$.
 
-\emph{Sign at low SNR.}  Both deficits tend to $m$ as $u\to0^+$, so $\Phi\to Tm-dKm=0$ and the
-sign is decided by the first-order term.  With $D(\gamma)=m-\kappa_1\gamma+O(\gamma^2)$
-(Appendix~\ref{ap:pn:rigor}) and $\gamma=4u\lambda/\delta_M^2$,
+\emph{Low SNR.}  Both deficits tend to $m$, so $\Phi\to Tm-dKm=0$ and the first-order term decides
+the sign: with $D(\gamma)=m-\kappa_1\gamma+O(\gamma^2)$ and $\gamma=4u\lambda/\delta_M^2$,
 \begin{equation}
  \Phi(u)=-\kappa_1\frac{4u}{\delta_M^2}\Big[\sum_{k,i}\lambda_{k,i}-d\sum_k g_k\Big]+O(u^2)<0
  \label{ap:eq:phi-low}
 \end{equation}
-for small $u>0$, because $\frac1d\sum_i\lambda_{k,i}\ge g_k$ by the arithmetic--geometric mean
-inequality with equality only for a flat spectrum.  The parallel branch leads at low SNR.
+for small $u>0$ by $\frac1d\sum_i\lambda_{k,i}\ge g_k$.
 
-\emph{Sign at high SNR.}  $\Phi$ does not diverge; both deficits vanish and $\Phi\to0$, and what
-matters is the sign of the leading term.  By Lemma~4, with $a=\delta_M^2/4$ and
-$u=\delta_M^2\rho/4$,
-with $\kappa(u)=(4\pi u)^{-1/2}(1+O(u^{-1}))$,
+\emph{High SNR.}  Both deficits vanish, so $\Phi\to0$ and only its sign survives.  By Lemma~4, with
+$\kappa(u)=(4\pi u)^{-1/2}(1+O(u^{-1}))$,
 \begin{align}
  \sum_{k,i}D^{\rm fin}_M\!\Big(\tfrac{4u\lambda_{k,i}}{\delta_M^2}\Big)
  &=C_{\rm fin}\kappa(u)\!\!\sum_{k,i}\lambda_{k,i}^{-1/2}e^{-u\lambda_{k,i}},\notag\\
  d\sum_k D^{\rm mod}_M\!\Big(\tfrac{4u\tilde g_k}{\delta_M^2}\Big)
- &=d\,C_{\rm mod}\kappa(u)\!\!\sum_k \tilde g_k^{-1/2}e^{-u\tilde g_k}.\label{ap:eq:phi-high}
+ &=d\,C_{\rm mod}\kappa(u)\!\!\sum_k \tilde g_k^{-1/2}e^{-u\tilde g_k},\label{ap:eq:phi-high}
 \end{align}
-dominated by the smallest exponents $\lambda_{\min}$ and $\tilde g_{\min}=g_{\min}/\eta$.  When
-$g_{\min}>\eta\lambda_{\min}$ the ratio of the second line to the first is
-$O(e^{-u(g_{\min}/\eta-\lambda_{\min})})\to0$, so $\Phi(u)>0$ for all large $u$.  One exponential
-rate survives on each side, which is what makes the crossing single rather than oscillatory.
+dominated by the exponents $\lambda_{\min}$ and $\tilde g_{\min}=g_{\min}/\eta$.  If
+$g_{\min}>\eta\lambda_{\min}$ their ratio is
+$O(e^{-u(g_{\min}/\eta-\lambda_{\min})})\to0$, so $\Phi(u)>0$ for large $u$: one exponential rate per
+side, hence a single crossing.
 
-\emph{Existence and uniqueness on the operating interval.}  On the scheduling interval
-$\mathcal U$, $\Phi'$ is a difference of two negative sums whose magnitudes are separated by the
-same exponential factor as in \eqref{ap:eq:phi-high}, so $\Phi'>0$ there; strict monotonicity plus
-the two endpoint signs give exactly one root $u^\ast\in\mathcal U$.  Outside $\mathcal U$ only the
-asymptotic sign is claimed, which is all the selector needs.
+\emph{Uniqueness on the operating interval.}  On $\mathcal U$, $\Phi'$ is a difference of two negative
+sums separated by the same exponential factor, so $\Phi'>0$; with the two endpoint signs the root
+$u^\ast\in\mathcal U$ is unique.
 
-\emph{Closed form.}  Keeping in \eqref{ap:eq:phi-high} the $\mu_\lambda$ streams at $\lambda_{\min}$
-and the users at $g_{\min}$, cancelling the common $(4\pi u)^{-1/2}$ and taking logarithms leaves an
+\emph{Closed form.}  Keeping the $\mu_\lambda$ streams at $\lambda_{\min}$ and the users at
+$g_{\min}$ in \eqref{ap:eq:phi-high}, cancelling $(4\pi u)^{-1/2}$ and taking logarithms leaves an
 affine equation whose solution is \eqref{ap:eq:cf}.  With $\Delta_\lambda$ the relative gap from
-$\lambda_{\min}$ to the next distinct parallel eigenvalue, the discarded terms satisfy
+$\lambda_{\min}$ to the next distinct parallel eigenvalue,
 \begin{equation}
  \Big|\ln\frac{\Phi_{\rm exact}(u)}{\Phi_{\rm dom}(u)}\Big|
  \le \ln\big(1+T e^{-u\Delta_\lambda\lambda_{\min}}\big),
  \label{ap:eq:cf-error}
 \end{equation}
-and likewise on the uniform side, so the closed form is exponentially accurate in
-$u\Delta_\lambda\lambda_{\min}$ and degrades only when several streams are near-minimal: that is
-the $\CfMaeA$--$\CfMaeB$~dB regime, against $\BrentMaeWorst$~dB for the exact root.
+and likewise on the uniform side: exponentially accurate in $u\Delta_\lambda\lambda_{\min}$, degraded
+only when several streams are near-minimal, which is the $\CfMaeA$--$\CfMaeB$~dB regime against
+$\BrentMaeWorst$~dB for the exact root.
 
-\emph{Newton refinement and the degenerate case.}  On $[u^\ast_0/4,4u^\ast_0]$ the safeguarded
-iteration preserves $\Phi(u_{\rm lo})<0<\Phi(u_{\rm hi})$, because a step leaving the bracket is
-replaced by bisection, which halves it and keeps the invariant; convergence is therefore global, and
-quadratic inside the basin of the simple root ($\Phi'(u^\ast)\ne0$ since $\Phi'>0$).  Five steps match
-a bracketed Brent root to $\FastVsBrent$~dB over $200$ channels against $0.077$--$0.083$~dB for three,
-which is why five is deployed.  When $g_{\min}\le\eta\lambda_{\min}$ the denominator of
-\eqref{ap:eq:cf} is not positive, the closed form is undefined rather than inaccurate, and the
-geometric-scan fallback of Section~\ref{sec:threshold} applies; those are the $d=2$ channels of
-Corollary~2, where $\RegretDTwo$~bit/s/Hz is the whole cost of a threshold error of several dB.
+\emph{Newton and the degenerate case.}  On $[u^\ast_0/4,4u^\ast_0]$ a step leaving the bracket is
+replaced by bisection, so the invariant $\Phi(u_{\rm lo})<0<\Phi(u_{\rm hi})$ is preserved,
+convergence is global, and it is quadratic inside the basin of the simple root.  Five steps match a
+bracketed Brent root to $\FastVsBrent$~dB over $200$ channels against $0.077$--$0.083$~dB for three.
+When $g_{\min}\le\eta\lambda_{\min}$ the denominator of \eqref{ap:eq:cf} is not positive and the
+geometric-scan fallback applies; those are the $d=2$ channels of Corollary~2.
 \end{proof}
 
 \subsection{Derivation of the scaling and conditioning corollaries}
@@ -616,61 +435,47 @@ and at $d=2$ the same $E_R$ with $c=\SlopeDTwo$ predicts $2.3$~dB at $\RegretDTw
 \subsection{Estimation-aware spectrum: proofs of Lemma~5 and Corollary~3}
 \label{ap:pn:csi}
 \begin{proof}[Proof of Lemma~5]
-Per user, flatten the channel to $h\sim\CN(0,R_h)$, observe $y=h+w$, $w\sim\CN(0,nv\,\mathbf I)$, and
-write $\hat h=Ky$ with $K=R_h(R_h+nv\,\mathbf I)^{-1}$ and $e=h-\hat h$.  Orthogonality
-$\E[e\hat h^H]=R_hK^H-\E[\hat h\hat h^H]=0$ holds by construction of $K$, and
+With $\hat h=Ky$, $K=R_h(R_h+nv\,\mathbf I)^{-1}$ and $e=h-\hat h$, orthogonality
+$\E[e\hat h^H]=R_hK^H-\E[\hat h\hat h^H]=0$ holds by construction, and
 \begin{align}
  R_e&=\E[ee^H]=(\mathbf I-K)R_h(\mathbf I-K)^H+nv\,KK^H\notag\\
  &=R_h-KR_h=nv\,R_h(R_h+nv\,\mathbf I)^{-1},
  \label{ap:eq:re}
 \end{align}
-where the second equality uses $K(R_h+nv\,\mathbf I)=R_h$.  In the eigenbasis
-$R_h=\sum_j\mathrm{eig}_j v_jv_j^H$ this is \eqref{eq:csi-lmmse}, and $R_e$ is deterministic: it
-depends on the prior spectrum and the pilot quality but not on the realization, which is what makes
-the correction deployable without error statistics.
+using $K(R_h+nv\,\mathbf I)=R_h$.  In the eigenbasis this is \eqref{eq:csi-lmmse}, and $R_e$ is
+deterministic: it depends on the prior spectrum and the pilot quality, not on the realization.
 
-Let the digital stage be designed from $\widehat{\Gk}$, with transmit singular direction
-$\mathbf v_i$, left direction $\mathbf u_i$ and design gain
-$\hat\lambda_{k,i}=|\sigma_i(\widehat{\Gk})|^2$.  The received scalar is
-$y_i=\sqrt{\rho\hat\lambda_{k,i}}\,s_i+\sqrt\rho\,\xi_i s_i+n_i$ with
-$\xi_i=\mathbf u_i^H\mathbf E_k\mathbf v_i$, and since $s_i\perp\xi_i$ the middle term is a
-zero-mean multiplicative disturbance of variance $\sigma^2_{e,i}=\E|\xi_i|^2$, so
+For a transmit singular direction $\mathbf v_i$ with left direction $\mathbf u_i$ and design gain
+$\hat\lambda_{k,i}$, the received scalar is
+$y_i=\sqrt{\rho\hat\lambda_{k,i}}\,s_i+\sqrt\rho\,\xi_i s_i+n_i$,
+$\xi_i=\mathbf u_i^H\mathbf E_k\mathbf v_i$, and $s_i\perp\xi_i$ makes the middle term a zero-mean
+multiplicative disturbance of variance $\sigma^2_{e,i}=\E|\xi_i|^2$:
 \begin{equation}
  \gamma_{{\rm eff},k,i}=\frac{\rho\hat\lambda_{k,i}}{1+\rho\,\sigma^2_{e,i}} .
  \label{ap:eq:geff}
 \end{equation}
-This is exact once $\sigma^2_{e,i}$ is known.  The deployed model replaces it by the fractional form
-$\sigma^2_{e,i}=\varepsilon_s\hat\lambda_{k,i}$, $\varepsilon_s=\tr(R_e)/\tr(R_h)$: the Wiener
-posterior error along a direction is that direction's power times the average posterior shrinkage,
-and $\varepsilon_s$ is exactly the $\mathrm{eig}_j$-weighted average of the per-direction factors
-$\mathrm{eig}_j\,nv/(\mathrm{eig}_j+nv)$.  Substituting into \eqref{ap:eq:geff} gives
-\eqref{eq:shrink}.  The map $\hat\lambda\mapsto\hat\lambda/(1+\rho\varepsilon_s\hat\lambda)$ is
-strictly increasing and continuous on $[0,\infty)$ and preserves ordering, so $\lambda_{\min}$ and
-$g_{\min}$ map to the corresponding extremes of the shrunk spectrum.
-
-The replacement is an approximation and its size is measured: the exact per-stream variance
-$\sigma^2_{e,i}=\mathbf u_i^H\E[\mathbf E_k\mathbf B_k\mathbf B_k^H\mathbf E_k^H]\mathbf u_i$ leaves
-the threshold MAE at $2.10$/$2.18$~dB (GMD/UCD) against $2.397$~dB for no correction, while the
-scalar $\varepsilon_s$ reaches $0.763$~dB.  The scalar is therefore an aggregate mismatch budget
-that also absorbs inter-user leakage through the estimate-perturbed BD null space, the whitening's
-sensitivity to the estimate, and the folded receiver's log-likelihood-ratio scale error; the residual
-$-0.76$~dB bias is that budget's per-stream anisotropy.
+The deployed model sets $\sigma^2_{e,i}=\varepsilon_s\hat\lambda_{k,i}$ with
+$\varepsilon_s=\tr(R_e)/\tr(R_h)$, the $\mathrm{eig}_j$-weighted average of the per-direction factors
+$\mathrm{eig}_j\,nv/(\mathrm{eig}_j+nv)$; \eqref{eq:shrink} follows.  The map is strictly increasing
+and order-preserving, so $\lambda_{\min}$ and $g_{\min}$ map to the extremes of the shrunk spectrum.
+The exact per-stream variance leaves MAE $2.10$/$2.18$~dB against $2.397$~dB for no correction and
+$0.763$~dB for the scalar, which identifies $\varepsilon_s$ as an aggregate mismatch budget covering
+inter-user leakage through the estimate-perturbed BD null space, the whitening's sensitivity to the
+estimate, and the folded receiver's LLR-scale error; the residual $-0.76$~dB bias is its per-stream
+anisotropy.
 \end{proof}
 
 \begin{proof}[Proof of Corollary~3]
-Every step of Sections~\ref{sec:model}--\ref{sec:threshold} uses the per-stream SNRs only through
-$\gamma\mapsto D^{\rm fin}_M(\gamma)$, $\gamma\mapsto D^{\rm mod}_M(\gamma)$ and the order-preserving
-functionals $\lambda_{\min}$, $g_{\min}$.  Since $\hat\lambda\mapsto\tilde\lambda$ is strictly
-increasing and continuous (Lemma~5), substituting $\tilde\lambda$ preserves the branch rates
-\eqref{eq:ratesvd}--\eqref{eq:ratethp}, the product invariants \eqref{ap:eq:inv}, the sign structure
-of $\Phi$ under a strictly increasing reparametrization, and hence existence and uniqueness of the
-root.  The closed form \eqref{ap:eq:cf} applied to $\tilde\lambda_{\min}$, $\tilde g_{\min}$ is the
-estimation-aware threshold; it costs $O(T)$ scalar operations, is non-iterative and needs no training
-data, because $\varepsilon_s$ follows from \eqref{eq:csi-eps} and the estimator design alone.  The
-Newton refinement applies unchanged since it needs only a sign bracket.  Measured on the archived
-per-SNR-pilot LMMSE set: MAE $2.397\to0.763$~dB and bias $-2.397\to-0.758$~dB, with $\kappa{=}2$
-giving $0.629$~dB MAE at $+0.588$~dB bias, which brackets the deployed $\kappa{=}1$ and identifies
-the remainder as a shrinkage-calibration residual rather than a structural one.
+Sections~\ref{sec:model}--\ref{sec:threshold} use the per-stream SNRs only through
+$D^{\rm fin}_M$, $D^{\rm mod}_M$ and the order-preserving functionals $\lambda_{\min}$, $g_{\min}$.
+Since $\hat\lambda\mapsto\tilde\lambda$ is strictly increasing and continuous, substituting
+$\tilde\lambda$ preserves \eqref{eq:ratesvd}--\eqref{eq:ratethp}, the invariants
+\eqref{ap:eq:inv}--\eqref{ap:eq:inv2}, the sign structure of $\Phi$, and hence existence and
+uniqueness of the root; \eqref{ap:eq:cf} on $\tilde\lambda_{\min}$, $\tilde g_{\min}$ is the
+estimation-aware threshold, at $O(T)$ scalar operations with no training data, because
+$\varepsilon_s$ follows from \eqref{eq:csi-eps}.  The Newton refinement needs only a sign bracket, so
+it applies unchanged.  Measured: MAE $2.397\to0.763$~dB, bias $-2.397\to-0.758$~dB, with $\kappa{=}2$
+giving $0.629$~dB at $+0.588$~dB, which brackets the deployed $\kappa{=}1$.
 \end{proof}
 
 \subsection{Rigor of the deficit asymptotics}
@@ -715,54 +520,20 @@ surrogate.  It proves neither global optimality on every feasible interval nor u
 many-stream crossing, and it says nothing about a modulo receiver; the roughly $0.37$-dB error of the
 recorded analytical comparator comes from the $Q$-function rule below, not from this condition.
 
-\subsection{Unfitted nearest-neighbour proxy including modulo boundaries}
-For normalized square $M$-QAM, write $L=\sqrt M$, $m=\log_2M$,
-$\delta^2=6/(M-1)$ and modulo period $P=L\delta$ on each real axis.
-Assume a uniform constellation and the binary-reflected Gray label on
-each axis, including a one-bit difference between its two endpoint labels.
-Let $Z\sim\CN(0,1)$. Define two \emph{matched scalar reference} rates:
-\begin{align}
- I_A(u)&=\sum_{b=1}^{m}I(B_b;\sqrt u X+Z),\\
- I_W(u)&=\sum_{b=1}^{m}I(B_b;[X+Z/\sqrt u]_P).
-\end{align}
-The wrapped likelihood sums over all integer replicas. This definition is
-not a finite-replica, mismatched finite-SNR metric.
-
-\begin{proposition}[Matched scalar deficit asymptotics]
-With $q(u)=Q(\sqrt{\delta^2u/2})$, as $u\to\infty$,
+\subsection{The unfitted nearest-neighbour proxy}
+With $q(u)=Q(\sqrt{\delta^2u/2})$ and the matched scalar references
+$I_A(u)=\sum_b I(B_b;\sqrt u X+Z)$, $I_W(u)=\sum_b I(B_b;[X+Z/\sqrt u]_P)$, $Z\sim\CN(0,1)$,
 \begin{align}
  m-I_A(u)&=C_A q(u)[1+o(1)],& C_A&=\frac{4\pi(L-1)}{L\ln2},\notag\\
  m-I_W(u)&=C_W q(u)[1+o(1)],& C_W&=\frac{4\pi}{\ln2},
 \end{align}
-so $C_W/C_A=L/(L-1)$, i.e.\ $8/7$ for 64-QAM.
-\end{proposition}
-\emph{Proof.}  This is Lemma~4 restated for the wrapped and finite scalar references: the local
-two-point likelihood at a minimum-distance boundary gives $\pi/\ln2$ bits per directed
-neighbour event (Appendix~\ref{ap:pn:coeff}, with the dominated-convergence, remainder-rate and
-$O(t^{-2})$ justifications in Appendix~\ref{ap:pn:rigor}), and the counts are $2(L-1)$ directed
-edges per $L$-PAM axis against $2L$ on the modulo circle, times two axes.\hfill$\square$
-
-The power factor is Lemma~3: a folded stream is uniform on $[-P/2,P/2)^2$ with complex energy
-$P^2/6=M/(M-1)$, the last stream is unit-energy QAM, and the average is
-$\eta=1+(d-1)/(d(M-1))$ \eqref{ap:eq:eta-der}.  One convention must be fixed: the proxy uses
-$\widetilde u_k=u_{k,\mathrm{eq}}(\rho)/\eta$, whereas redesigning the ideal MMSE transceiver at
-a power-corrected SNR would give $u_{k,\mathrm{eq}}(\rho/\eta)$; the two differ at finite SNR and
-the recorded proxy uses the former, with its error measured against the physical receiver.
-
-Using the scalar reference with $u_{k,i}^S=\rho\lambda_{k,i}$ and common
-$u_{k,i}^U=\widetilde u_k$, define
-\begin{align}
- D_Q(s)&=\sum_{k,i}q(\rho\lambda_{k,i})
- -\frac{dL}{L-1}\sum_kq(\widetilde u_k),\label{ap:eq:qroot}\\
- \widetilde\Delta_Q(s)&=C_A D_Q(s),\qquad \rho=10^{s/10}/(Kd).
-\end{align}
-The leading sum-rate deficit approximation gives
-$R_U-R_S\simeq\widetilde\Delta_Q$.
-All constants follow from $M$, $d$, constellation spacing and boundary counts;
-none is fitted to the simulated crossing. The zero of $D_Q$ is consequently
-a model-based numerical root, not a closed-form threshold and not an
-empirical rate-grid cut. Both terms of its $Q$ arguments contain the noise
-normalization divisor $2$.
+so $C_W/C_A=L/(L-1)$: this is Lemma~4 for the two scalar references, with the counts $2(L-1)$ directed
+nearest-neighbour edges per finite $L$-PAM axis against $2L$ on the modulo circle.  The proxy uses
+$\widetilde u_k=u_{k,\mathrm{eq}}(\rho)/\eta$; redesigning the ideal MMSE transceiver at a
+power-corrected SNR would instead give $u_{k,\mathrm{eq}}(\rho/\eta)$, and the two differ at finite
+SNR.  With $u^S_{k,i}=\rho\lambda_{k,i}$ and common $u^U_{k,i}=\widetilde u_k$, the root of
+$D_Q$ in \eqref{eq:qproxy} is a model-based numerical root: no constant is fitted to the simulated
+crossing, and it is neither a closed form nor an empirical rate-grid cut.
 
 \subsection{Exact deficit quadrature}
 \label{ap:pn:quadrature}
