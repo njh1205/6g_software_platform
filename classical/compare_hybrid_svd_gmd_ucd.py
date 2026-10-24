@@ -239,6 +239,7 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
     curve_svd = []
     curve_gmd = []
     curve_ucd = []
+    curve_gaussian_ub = []
 
     config.out_dir.mkdir(parents=True, exist_ok=True)
     out_csv = config.out_dir / f"{config.output_tag}.csv"
@@ -255,6 +256,7 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
         svd_sum = 0.0
         gmd_sum = 0.0
         ucd_sum = 0.0
+        gaussian_ub_sum = 0.0
         svd_ber_sum = 0.0
         gmd_ber_sum = 0.0
         ucd_ber_sum = 0.0
@@ -362,11 +364,22 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
             svd_diag_cv_sum += float(np.mean(svd_chain.diagnostics.diagonal_coefficient_of_variation))
             gmd_diag_cv_sum += float(np.mean(gmd_chain.diagnostics.diagonal_coefficient_of_variation))
             ucd_diag_cv_sum += float(np.mean(ucd_chain.diagnostics.diagonal_coefficient_of_variation))
+
+            # Gaussian (unconstrained-input) upper bound on the same effective channel and the
+            # same equal per-stream power: sum_k sum_i log2(1 + rho * |r_ii|^2) of the parallel
+            # chain, whose corrected R diagonal holds the per-stream gains.
+            user_rho = [
+                snr_per_stream * np.abs(np.diag(np.asarray(r_local, dtype=complex))) ** 2
+                for r_local in svd_chain.r_chains
+            ]
+            gaussian_ub_sum += _gaussian_sum_rate_from_user_rho(user_rho)
+
             print(f"  channel {chan_idx + 1}/{config.num_channels} done at {snr_db:.1f} dB", flush=True)
 
         avg_svd = svd_sum / config.num_channels
         avg_gmd = gmd_sum / config.num_channels
         avg_ucd = ucd_sum / config.num_channels
+        avg_gaussian_ub = gaussian_ub_sum / config.num_channels
         avg_svd_ber = svd_ber_sum / config.num_channels
         avg_gmd_ber = gmd_ber_sum / config.num_channels
         avg_ucd_ber = ucd_ber_sum / config.num_channels
@@ -383,12 +396,15 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
         curve_svd.append(avg_svd)
         curve_gmd.append(avg_gmd)
         curve_ucd.append(avg_ucd)
+        curve_gaussian_ub.append(avg_gaussian_ub)
         rows.append(
             {
                 "snr_db": float(snr_db),
                 "svd": avg_svd,
                 "gmd": avg_gmd,
                 "ucd": avg_ucd,
+                "gaussian_ub": avg_gaussian_ub,
+                "gap_to_gaussian_ub": avg_gaussian_ub - max(avg_svd, avg_gmd, avg_ucd),
                 "gain_gmd_vs_svd": avg_gmd - avg_svd,
                 "gain_ucd_vs_svd": avg_ucd - avg_svd,
                 "gain_ucd_vs_gmd": avg_ucd - avg_gmd,
@@ -408,6 +424,7 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
         )
         print(
             f"{snr_db:8.1f} | {avg_svd:7.4f} | {avg_gmd:7.4f} | {avg_ucd:7.4f} | "
+            f"{avg_gaussian_ub:7.4f} | "
             f"{avg_gmd - avg_svd:15.4f} | {avg_ucd - avg_svd:15.4f} | {avg_ucd - avg_gmd:15.4f}",
             flush=True,
         )
@@ -421,6 +438,8 @@ def run_compare(env: MultiUserSimulationEnvironment, config: CompareConfig) -> t
     plt.plot(config.snr_values_db, curve_svd, marker="d", linewidth=2.0, label="SVD")
     plt.plot(config.snr_values_db, curve_gmd, marker="v", linewidth=2.0, label="GMD")
     plt.plot(config.snr_values_db, curve_ucd, marker="o", linewidth=2.0, label="UCD")
+    plt.plot(config.snr_values_db, curve_gaussian_ub, linestyle="--", linewidth=1.6,
+             marker="x", color="black", label="Gaussian UB")
     plt.xlabel("SNR (dB)")
     plt.ylabel("Sum-Rate (bits/s/Hz)")
     plt.title("Hybrid SVD vs GMD vs UCD")
