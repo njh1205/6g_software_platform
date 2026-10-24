@@ -1,8 +1,27 @@
 \documentclass[journal]{IEEEtran}
 \usepackage{graphicx,amsmath,amssymb,amsthm,bm,booktabs,array,cite,xcolor}
+\renewcommand{\ttdefault}{cmtt}
+\newcounter{algorithm}
+\newenvironment{algbox}[1]{%
+  \refstepcounter{algorithm}\par\addvspace{6pt plus 2pt}%
+  \noindent\hrule height 0.8pt\vspace{2pt}\par
+  \noindent\textbf{Algorithm~\thealgorithm:}\ #1\par\vspace{1pt}
+  \noindent\hrule height 0.4pt\vspace{2pt}\par
+}{%
+  \vspace{2pt}\par
+  \noindent\hrule height 0.8pt\par\addvspace{6pt plus 2pt}%
+}
 \graphicspath{{figures/}}
 \input{gen_numbers}
 \newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\providecommand{\E}{\mathbb E}
+\providecommand{\CN}{\mathcal{CN}}
+\providecommand{\tr}{\operatorname{tr}}
+\providecommand{\diag}{\operatorname{diag}}
+
 \newcommand{\Hk}{\mathbf H_k}
 \newcommand{\Frf}{\mathbf F}
 \newcommand{\Gk}{\bar{\mathbf G}_k}
@@ -101,6 +120,7 @@ analytical predictor, because the labels it is trained on are noisier than the m
 \input{sections/system}
 \input{sections/model}
 \input{sections/threshold}
+\input{sections/algorithms}
 \input{sections/comparator}
 \input{sections/csi}
 \input{sections/experiments}
@@ -137,7 +157,10 @@ spend, and a residual regressor only has to model what the deficit balance misse
 Extending the deficit tables to calibrated imperfect-CSI metrics and to time-varying
 reduced spectra is the immediate next step.
 
+\begin{appendices}
 \input{sections/appendix_zynq}
+\input{appendices}
+\end{appendices}
 
 \bibliographystyle{IEEEtran}\bibliography{refs}
 \end{document}

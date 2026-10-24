@@ -1,0 +1,42 @@
+\subsection{Deployed algorithms}
+The three procedures below are the complete online side of the paper: two
+per-scheduling-instant scalar computations executed on the processing system and
+one per-symbol pipelined datapath executed on programmable logic
+(Appendix~\ref{app:zynq}).  All tables $\log D^{\rm fin}_M,\log D^{\rm mod}_M$ are
+built once per modulation order by the quadrature of
+Appendix~\ref{ap:pn:quadrature} and stored on a uniform $\log\gamma$ grid.
+
+\newcommand{\algline}[2]{\par\noindent\makebox[1.6em][r]{#1}\hspace{0.4em}#2}
+
+\begin{algbox}{Training-free switching-threshold inference (per scheduling instant)}
+\label{alg:threshold}
+\algline{In:}{estimated spectrum $\hat\lambda_{k,i}$ ($K\times d$), modulation $M=2^m$, deficit tables, $n_{\rm it}=5$}
+\algline{1:}{$\delta_M^2\gets 6/(M-1)$;\quad $\eta\gets 1+\frac{d-1}{d(M-1)}$;\quad $T\gets Kd$}
+\algline{2:}{$\lambda_{\min}\gets\min_{k,i}\hat\lambda_{k,i}$;\quad $\mu_\lambda\gets$ its multiplicity (within $10^{-9}$)}
+\algline{3:}{$g_k\gets\big(\prod_i\hat\lambda_{k,i}\big)^{1/d}$;\quad $g_{\min}\gets\min_k g_k$}
+\algline{4:}{\textbf{if} $g_{\min}/\eta\le\lambda_{\min}$ \textbf{return} geometric scan of $\Phi$ on $[5,45]$ dB for a sign change \textbf{end if}\quad\textit{(flat-spectrum fallback, $7/100$ channels at $d=2$)}}
+\algline{5:}{$u^\ast_0\gets\Big[\ln\frac{d\,C_{\rm mod}}{\mu_\lambda C_{\rm fin}}-\frac12\ln\frac{g_{\min}}{\eta\lambda_{\min}}\Big]\Big/\Big(\frac{g_{\min}}{\eta}-\lambda_{\min}\Big)$\quad\textit{(closed form \eqref{eq:closedform})}}
+\algline{6:}{bracket $\mathcal B\gets[u^\ast_0/4,\,4u^\ast_0]$;\quad $u\gets u^\ast_0$}
+\algline{7:}{\textbf{for} $j=1,\dots,n_{\rm it}$: evaluate $\Phi(u),\Phi'(u)$ by table interpolation; $u'\gets u-\Phi(u)/\Phi'(u)$;}
+\algline{8:}{\quad\textbf{if} $u'\notin\mathcal B$: $u'\gets$ bisection midpoint of $\mathcal B$ \textbf{end if}; shrink $\mathcal B$ by sign of $\Phi(u')$; $u\gets u'$ \textbf{end for}}
+\algline{Out:}{$\hat\tau=10\log_{10}\big(4T(M-1)u/6\big)$}
+\end{algbox}
+
+\begin{algbox}{Estimation-aware threshold under LMMSE channel state}
+\label{alg:csi}
+\algline{In:}{prior eigenvalues $\{\mathrm{eig}_j\}$ of $R_h$, pilot SNR (dB), LMMSE estimate $\hat{\mathbf G}_k$ (hence $\hat\lambda_{k,i}$), per-stream SNR $\rho$}
+\algline{1:}{$nv\gets 10^{-\mathrm{psnr}/10}$}
+\algline{2:}{$\varepsilon_s\gets\Big[\sum_j \frac{\mathrm{eig}_j\,nv}{\mathrm{eig}_j+nv}\Big]\Big/\Big[\sum_j \mathrm{eig}_j\Big]$\quad\textit{(posterior error trace ratio \eqref{eq:csi-eps}; no measurement)}}
+\algline{3:}{$\tilde\lambda_{k,i}\gets \hat\lambda_{k,i}/\big(1+\rho\,\hat\lambda_{k,i}\,\varepsilon_s\big)$\quad\textit{(Lemma~5 shrink \eqref{eq:shrink})}}
+\algline{Out:}{Algorithm~\ref{alg:threshold} executed on $\tilde\lambda$}
+\end{algbox}
+
+\begin{algbox}{Per-symbol transmit datapath (pipelined in programmable logic)}
+\label{alg:datapath}
+\algline{In:}{bits per user/stream, branch decision $b\in\{{\rm SVD},{\rm THP}\}$ from $\hat\tau$ vs operating SNR, digital blocks $\mathbf B_k$, waveform calibration}
+\algline{1:}{map bits to Gray QAM symbols $s_{k,i}$ (lookup)}
+\algline{2:}{\textbf{if} $b={\rm THP}$: \textbf{for} $i=1,\dots,d$ in causal order: $f_{k,i}\gets\sum_{j<i}[\mathbf U_k]_{ij}x_{k,j}$;\quad $x_{k,i}\gets{\rm fold}(s_{k,i}-f_{k,i})$\quad\textit{(modulo $V=L\delta_M$ per axis)} \textbf{end for}}
+\algline{3:}{\textbf{else} $x_{k,i}\gets s_{k,i}$ \textbf{end if}}
+\algline{4:}{scale by per-user waveform calibration $\sqrt{d/P_k}$; transmit $\sum_k \mathbf F\mathbf N_k\mathbf B_k x_k$}
+\algline{Out:}{receiver: whiten, combine, ${\rm fold}(\cdot)$ if THP, matched LLR from $\log D$ tables at the design SINR}
+\end{algbox}
