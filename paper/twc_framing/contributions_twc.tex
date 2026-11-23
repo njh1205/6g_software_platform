@@ -1,0 +1,56 @@
+% ============================================================
+% 重构版贡献列表（TWC framing）
+% 用法：整块替换 tvt_long/main.tex 引言里的 "The contributions are: \begin{itemize}...\end{itemize}"
+% 变化：(1) 机制(Prop 3/4)提到第一条；(2) 新增 CSI 收缩(Lemma 5/Cor 3)为独立贡献；
+%       (3) 每条都带"防线"（数值/验证方式），便于审稿人快速定位证据
+% 所有宏沿用 gen_numbers.tex
+% ============================================================
+The contributions are:
+\begin{itemize}\setlength\itemsep{2pt}
+\item \textbf{A mechanism, not a rule of thumb} (Propositions~3--4,
+  Section~\ref{sec:optimal}): the parallel and uniform branches are the two extreme members of one
+  equal-power rotation family of the same reduced channel, and the SVD/UCD preference reversal is a
+  concave-to-convex transition of a \emph{single} scalar deficit.  Worst-stream optimality of the
+  uniform member is unconditional---verified to round-off ($\EpoInvZf$ and $\EpoInvMmse$ relative
+  violation) with zero exceptions over $\EpoChan{\times}8{\times}\EpoRot{\times}\EpoSnrs$
+  comparisons---while sum-payload optimality holds above a derived convexity threshold
+  $\gamma_{\rm cvx}(M)$, below which Jensen reverses and equalization becomes the worst choice.
+  The scope is stated, not hidden: at $M{=}256$ unequal power still buys $|\EpoWfHiC|$~bits per
+  user at high signal-to-noise ratio.
+\item \textbf{An exact deficit model of both implemented receivers}
+  (Section~\ref{sec:model}): the parallel branch as a bank of ordinary Gray-QAM bit-metric channels
+  and the THP branch as a bank of \emph{folded} channels matched to the periodic-replica receiver
+  actually implemented in the chain, with the waveform-power coupling $\eta$ derived rather than
+  assumed (Lemma~3) and validated against the chain's own power measurement at four $(M,d)$
+  settings; no channel data, no rate labels and no fitted constants enter the tables.
+\item \textbf{A derived constant that explains a heuristic} (Lemma~4): the folded-to-finite deficit
+  coefficient ratio $L/(L-1)$ and the per-neighbour constant $\pi/\ln 2$ follow from the exact
+  high-SNR asymptotics of the bit-metric loss.  This replaces a neighbour-counting heuristic and
+  locates the residual $-\QProxyBias$~dB bias of the nearest-neighbour $Q$ proxy in its operating
+  point rather than in its structure, improving the mean absolute error by
+  $\QProxyImprovement\times$.
+\item \textbf{A closed-form threshold with its own conditioning}
+  (Theorem~1, Corollaries~1--2): the threshold is the unique root of a strictly increasing deficit
+  balance; the closed form gives the scaling laws in $M$, in the stream count $T$ and in the reduced
+  spectrum; and the deployed predictor uses the closed form only as the bracket of five safeguarded
+  Newton steps, so it performs no global search and evaluates no receiver.  Corollary~2 converts
+  model error into threshold error \emph{and} into decision regret, which is what makes the
+  ill-conditioned $d{=}2$ configuration reportable (regret $\RegretDTwo$~bit/s/Hz) instead of
+  hideable behind a misleading dB number.
+\item \textbf{An estimation-aware extension with no fitted parameter}
+  (Lemma~5, Corollary~3): the Wiener-shrunk spectrum
+  $\tilde\lambda_{k,i}=\hat\lambda_{k,i}/(1+\rho\hat\lambda_{k,i}\varepsilon_s)$, with
+  $\varepsilon_s$ the trace ratio of the linear minimum mean-square error posterior error covariance,
+  carries the entire perfect-CSI derivation over verbatim and cuts the threshold bias from $2.40$ to
+  $0.76$~dB.  That the exact per-stream posterior variance is the \emph{wrong} object (it leaves the
+  bias at $2.10$--$2.18$~dB) is itself a result: $\varepsilon_s$ is an aggregate mismatch budget, not
+  a per-stream self-error.
+\item \textbf{Transfer, cost and negative results}
+  (Sections~\ref{sec:comparator}--\ref{sec:exp}): no-refitting transfer across
+  $M\in\{16,64,256\}$, $d\in\{2,4\}$ and $K\in\{4,8\}$ (worst $\TransferWorst$~dB, regret
+  $\TransferRegret$~bit/s/Hz) against frozen learned selectors that are structurally inapplicable at
+  $d{=}2$ and fail by $\NnTransferA$--$\NnTransferB$~dB out of configuration; $\FastMs$~ms and
+  $\AnalyticFlops$ floating-point operations per channel against $\MCSec$~s and $\NnMacs$
+  multiply--accumulates; and the explicit statement of what must be re-tabulated (a different
+  modulo radius or LLR scaling) versus what must be refitted (nothing).
+\end{itemize}

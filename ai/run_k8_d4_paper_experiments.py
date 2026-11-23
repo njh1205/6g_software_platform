@@ -26,7 +26,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model-dir",
         type=Path,
-        default=Path("ai/results/letter_k8_d4_threshold_model_1000"),
+        required=True,
+        help="Directory holding the trained config_*_model.pt forwarded to the average runner "
+        "(not versioned); build it with export_channel_pool -> "
+        "generate_threshold_dataset_from_channel_pool -> train_threshold_per_config.",
     )
     parser.add_argument(
         "--perfect-out-dir",
@@ -134,6 +137,16 @@ def result_csv(out_dir: Path, mode: str, num_channels: int) -> Path:
 
 def main() -> None:
     args = parse_args()
+    # Preflight: the two figure scripts live in letter/scripts/, which is absent from this repo.
+    if not args.skip_paper_figures:
+        missing = [str(p.relative_to(ROOT)) for p in (PERFECT_FIGURE, LMMSE_FIGURE) if not p.exists()]
+        if missing:
+            sys.exit(
+                "missing paper figure scripts:\n  "
+                + "\n  ".join(missing)
+                + "\nRestore them under letter/scripts/, or rerun with --skip-paper-figures"
+                " to run only the experiments."
+            )
     if args.num_channels <= 0:
         raise ValueError("--num-channels must be positive.")
     if args.checkpoint_every <= 0:

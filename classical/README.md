@@ -8,7 +8,7 @@ This directory now keeps only the current hybrid structured-chain workflow.
   Main hybrid comparison entry point for `svd`, `gmd`, and `ucd`.
   The active path uses one fixed evaluation chain per decomposition:
   `svd -> parallel(perfect) / sic(imperfect)`, `gmd -> thp`, `ucd -> ucd-thp`.
-- `compare_hybrid_svd_gmd_ao.py`
+- `soft_joint_ao_optimizer.py` driven by `../ai/run_k8_d3_softao_average.py`
   Hybrid comparison entry point for `svd`, `gmd`, and joint `ao`.
   The current AO path optimizes only the soft-decision rate and keeps a
   single fixed receiver chain per mode/decomposition.

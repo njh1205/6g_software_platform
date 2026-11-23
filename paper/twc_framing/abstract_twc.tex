@@ -1,0 +1,26 @@
+% ============================================================
+% 重构版摘要（TWC framing）：机制在前，阈值在后，<=250 词
+% 用法：整块替换 tvt_long/main.tex 里的 abstract 环境
+% 所有宏沿用 gen_numbers.tex；数值未改动、未新增任何声明
+% ============================================================
+\begin{abstract}
+Finite-alphabet multiuser hybrid precoding must choose, per channel, between parallel SVD and
+equalized GMD/UCD with Tomlinson--Harashima precoding.  This is not a trade-off between two
+receivers but one mechanism: both branches are members of a single equal-power rotation
+family---SVD the most spread, the uniform branch its barycentre---and the preference reverses
+because one scalar deficit changes curvature.  Below a derived convexity threshold the deficit is
+concave and the spread member wins; above it the deficit is convex, unconditionally so in the
+nearest-neighbour regime, and the uniform member wins while remaining worst-stream optimal at every
+SNR.  It yields a training-free, receiver-aware threshold in closed form: deficits come from exact
+constellation quadrature, the folded-to-finite ratio $L/(L-1)$ and the constant $\pi/\ln 2$ are
+derived rather than counted, and balancing the two asymptotes gives an explicit function of the
+reduced spectrum, nothing fitted.  On held-out 3GPP CDL-A channels it reproduces the simulated rate
+to within $0.06$~bit/s/Hz and the crossing to $\BrentMaeMain$~dB median error; optimality holds to
+round-off with zero violations over $\EpoChan{\times}8{\times}\EpoRot{\times}\EpoSnrs$ comparisons;
+transfer across $M$, $d$, $K$ costs at most $\TransferWorst$~dB without refitting; and Wiener
+shrinkage cuts the LMMSE bias from $2.40$ to $0.76$~dB.  Evaluation takes $\FastMs$~ms per channel
+against $\MCSec$~s for receiver-faithful bisection.  Stated limits: the closed form alone is a
+scaling law ($\CfMaeA$--$\CfMaeB$~dB), the $Q$ proxy is structurally right but biased
+($-\QProxyBias$~dB), $d{=}2$ is ill-conditioned so regret is reported alongside dB error, and
+unequal power still buys $|\EpoWfHiC|$~bits per user at $M{=}256$.
+\end{abstract}

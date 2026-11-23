@@ -345,15 +345,6 @@ class MultiUserSimulationEnvironment:
         )
         return self.normalize_digital_precoder(f_rf=f_rf, f_bb=f_bb)
 
-    def _qam_hard_decision(self, samples: np.ndarray, bits_per_symbol: int) -> np.ndarray:
-        """Slice complex samples to the nearest normalized square-QAM constellation points."""
-
-        symbols, bits = get_constellation(bits_per_symbol)
-        sample_array = np.asarray(samples, dtype=complex).reshape(-1)
-        distances = np.abs(sample_array[:, None] - symbols[None, :]) ** 2
-        hard_indices = np.argmin(distances, axis=1)
-        return symbols[hard_indices].reshape(np.shape(samples))
-
     def qam_modulo_period(self, bits_per_symbol: int) -> float:
         """Return the square-QAM THP modulo period for the normalized constellation."""
 

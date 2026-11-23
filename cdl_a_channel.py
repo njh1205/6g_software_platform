@@ -74,11 +74,6 @@ DEFAULT_CDL_A_SAMPLING_FREQUENCY = 30.72e6
 DEFAULT_TDL_DELAY_SPREAD = 30e-9
 DEFAULT_TDL_SAMPLING_FREQUENCY = 30.72e6
 DEFAULT_UMA_SAMPLING_FREQUENCY = 30.72e6
-XL_MIMO_MIN_TX_ANTENNAS = 256
-
-
-def is_xl_mimo_array(num_tx_antennas: int) -> bool:
-    return int(num_tx_antennas) >= XL_MIMO_MIN_TX_ANTENNAS
 
 
 def resolve_channel_profile(
@@ -386,36 +381,6 @@ def sample_cdl_channels_torch(
     return _channel_matrix_from_cir(path_coefficients, path_delays, out_device=torch_device, out_dtype=dtype)
 
 
-def sample_cdl_a_channels_torch(
-    batch_size: int,
-    num_rx_antennas: int,
-    num_tx_antennas: int,
-    device: torch.device | str,
-    dtype: torch.dtype = torch.complex64,
-    carrier_frequency: float = DEFAULT_CDL_A_CARRIER_FREQUENCY,
-    delay_spread: float = DEFAULT_CDL_A_DELAY_SPREAD,
-    sampling_frequency: float = DEFAULT_CDL_A_SAMPLING_FREQUENCY,
-    min_speed: float = 0.0,
-    max_speed: float = 0.0,
-    seed: int | None = None,
-) -> torch.Tensor:
-    """Backward-compatible wrapper for CDL-A sampling."""
-    return sample_cdl_channels_torch(
-        model="A",
-        batch_size=batch_size,
-        num_rx_antennas=num_rx_antennas,
-        num_tx_antennas=num_tx_antennas,
-        device=device,
-        dtype=dtype,
-        carrier_frequency=carrier_frequency,
-        delay_spread=delay_spread,
-        sampling_frequency=sampling_frequency,
-        min_speed=min_speed,
-        max_speed=max_speed,
-        seed=seed,
-    )
-
-
 def sample_tdl_channels_torch(
     model: str,
     batch_size: int,
@@ -553,62 +518,6 @@ def sample_cdl_a_channels_numpy(
         min_speed=min_speed,
         max_speed=max_speed,
     )
-
-
-def sample_tdl_channels_numpy(
-    model: str,
-    batch_size: int,
-    num_rx_antennas: int,
-    num_tx_antennas: int,
-    seed: int,
-    carrier_frequency: float = DEFAULT_CDL_A_CARRIER_FREQUENCY,
-    delay_spread: float = DEFAULT_TDL_DELAY_SPREAD,
-    sampling_frequency: float = DEFAULT_TDL_SAMPLING_FREQUENCY,
-    min_speed: float = 0.0,
-    max_speed: float = 0.0,
-) -> np.ndarray:
-    """NumPy wrapper for `sample_tdl_channels_torch`."""
-    channel_matrix = sample_tdl_channels_torch(
-        model=model,
-        batch_size=batch_size,
-        num_rx_antennas=num_rx_antennas,
-        num_tx_antennas=num_tx_antennas,
-        device=torch.device("cpu"),
-        dtype=torch.complex64,
-        carrier_frequency=carrier_frequency,
-        delay_spread=delay_spread,
-        sampling_frequency=sampling_frequency,
-        min_speed=min_speed,
-        max_speed=max_speed,
-        seed=seed,
-    )
-    return channel_matrix.cpu().numpy()
-
-
-def sample_uma_channels_numpy(
-    batch_size: int,
-    num_rx_antennas: int,
-    num_tx_antennas: int,
-    seed: int,
-    carrier_frequency: float = DEFAULT_CDL_A_CARRIER_FREQUENCY,
-    sampling_frequency: float = DEFAULT_UMA_SAMPLING_FREQUENCY,
-    min_speed: float = 0.0,
-    max_speed: float = 0.0,
-) -> np.ndarray:
-    """NumPy wrapper for `sample_uma_channels_torch`."""
-    channel_matrix = sample_uma_channels_torch(
-        batch_size=batch_size,
-        num_rx_antennas=num_rx_antennas,
-        num_tx_antennas=num_tx_antennas,
-        device=torch.device("cpu"),
-        dtype=torch.complex64,
-        carrier_frequency=carrier_frequency,
-        sampling_frequency=sampling_frequency,
-        min_speed=min_speed,
-        max_speed=max_speed,
-        seed=seed,
-    )
-    return channel_matrix.cpu().numpy()
 
 
 @lru_cache(maxsize=1)

@@ -35,3 +35,8 @@ paper/tvt_short/revision_backups/
 # ---- local archive of removed bulk/personal content (not pushed) ----
 _archive_20261018/
 *.docx
+
+# ---- paper-facing experiment artifacts (not source) ----
+/results_generalization/
+/results_k4n4/
+/results_nr16/

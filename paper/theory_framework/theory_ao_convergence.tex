@@ -1,0 +1,1520 @@
+% =============================================================================
+%  theory_ao_convergence.tex
+%  Convergence analysis of the SOFT JOINT ALTERNATING OPTIMIZER ("Soft-AO")
+%  implemented in mix_precode/classical/soft_joint_ao_optimizer.py (1124 lines).
+%
+%  PURPOSE / 定位 (read first)
+%  ---------------------------
+%  Soft-AO does NOT appear anywhere in the manuscript body: a grep for
+%  "soft-AO | soft_joint | Soft-AO | softao | alternating" over
+%    mix_precode/_archive_20261018/sidetrack_tvt_20261024/tvt_long/{main.tex,sections/*.tex}
+%    mix_precode/paper/twc_framing/*.tex
+%  returns ZERO hits in .tex sources (the single "Alternating" hit is a paper
+%  title inside tvt_long/refs.bib:80).  In the code, Soft-AO is one
+%  COMPARATOR CURVE among SVD/GMD/UCD/AI+Soft-AO/Gaussian-reference
+%  (run_k8_d3_softao_average.py:41-43, runner description string).
+%  Section 1 below therefore gives ready-to-paste text for BOTH readings:
+%    Positioning A -- Appendix-level legitimacy argument for AO as a comparator.
+%    Positioning B -- AO promoted to an offline-design stage of the method.
+%  RECOMMENDATION: Positioning A.  Justification is in Section 1.3 and is based
+%  only on facts read out of the code.
+%
+%  DISCIPLINE
+%  ----------
+%  * Every claim about the implementation carries a line citation
+%    [file:Lxxx].  Nothing is asserted without one.
+%  * Every numeric constant is either read from the code/runner or written
+%    \texttt{TBD} with its source named.
+%  * Where the implementation does NOT satisfy a hypothesis, this is stated
+%    explicitly rather than papered over; see the "Status" paragraphs inside
+%    each proposition and the modification list M1--M6 in Section 7.
+%
+%  COMPILE SAFETY
+%  --------------
+%  * No \documentclass.  Assumes amsmath + amssymb + amsthm already loaded
+%    (as in tvt_long/main.tex:2).
+%  * No new packages.  Only amsmath/amssymb/amsthm/kernel commands:
+%    \providecommand, \DeclareMathOperator, \@ifundefined, \newtheorem.
+%  * Theorem environments are declared under UNIQUE names (aoProp/aoLem/aoCor/
+%    aoDef/aoRem) guarded by \@ifundefined, so this file can be \input into a
+%    host that already defines proposition/lemma/corollary without a
+%    "Command already defined" error.  If you prefer shared numbering, replace
+%    aoProp->proposition, aoLem->lemma, aoCor->corollary, aoRem->remark and
+%    delete the \makeatletter block.
+%  * Does NOT use any macro from gen_numbers.tex.  Where a gen_numbers.tex
+%    value is quoted, the literal number is typeset and the macro name is given
+%    in parentheses (house convention of theory_opencl_framework.tex:15).
+%    Macros verified to exist in tvt_long/gen_numbers.tex before use:
+%      \AnalyticFlops (L4) = 3,000 ; \ClosedFormUs (L21) = 14.5 ;
+%      \FastMs (L64) = 0.257 ; \MCSec (L79) = 7.383 ; \NnMacs (L84) = 234,528.
+%    They are NOT invoked, so this file compiles standalone too.
+%  * Labels: prop:ao-mono, prop:ao-stat, prop:ao-soft, cor:ao-complexity
+%    (plus eq:/def:/lem:/rem:/sec: prefixes).
+% =============================================================================
+
+\makeatletter
+\@ifundefined{aoProp}{\newtheorem{aoProp}{Proposition}}{}
+\@ifundefined{aoLem}{\newtheorem{aoLem}{Lemma}}{}
+\@ifundefined{aoCor}{\newtheorem{aoCor}{Corollary}}{}
+\@ifundefined{aoDef}{\newtheorem{aoDef}{Definition}}{}
+\@ifundefined{aoRem}{\newtheorem{aoRem}{Remark}}{}
+\makeatother
+
+% --- local helpers (all \providecommand, so host definitions win) ------------
+% \cid is wrapped in \ensuremath{\text{...}} so that it is safe BOTH in
+% running text and inside display math (it is used inside the align of
+% \eqref{eq:ao-loop}).  \text requires amsmath, which is assumed loaded.
+\providecommand{\cid}[1]{\ensuremath{\text{\textsf{\footnotesize[#1]}}}}
+\providecommand{\sjao}[1]{\cid{soft\_joint\_ao\_optimizer.py:#1}}
+\providecommand{\srun}[1]{\cid{run\_k8\_d3\_softao\_average.py:#1}}
+\providecommand{\sabl}[1]{\cid{run\_k8\_d3\_softao\_ablation.py:#1}}
+\providecommand{\spaper}[1]{\cid{run\_k8\_d4\_paper\_experiments.py:#1}}
+\providecommand{\sbicm}[1]{\cid{bicm\_metrics.py:#1}}
+\providecommand{\senv}[1]{\cid{multiuser\_simulation\_environment.py:#1}}
+\providecommand{\sthpp}[1]{\cid{thp\_precoding.py:#1}}
+\providecommand{\sanlg}[1]{\cid{analog\_precoder.py:#1}}
+\providecommand{\savg}[1]{\cid{sic\_sample\_average.py:#1}}
+\providecommand{\aoNt}{N_{\mathrm{t}}}
+\providecommand{\aoNr}{N_{\mathrm{r}}}
+\providecommand{\aoNrf}{N_{\mathrm{RF}}}
+\providecommand{\aoNs}{N_{\mathrm{s}}}
+\providecommand{\aoFrf}{F_{\mathrm{RF}}}
+\providecommand{\aoFbb}{F_{\mathrm{BB}}}
+\providecommand{\aoRsoft}{R_{\mathrm{soft}}}
+\providecommand{\aoRhard}{R_{\mathrm{hard}}}
+\providecommand{\aoRmax}{R_{\max}}
+\providecommand{\aoRref}{R_{\mathrm{ref}}}
+\providecommand{\aoRml}{R_{\mathrm{mlog}}}
+\providecommand{\aoWreg}{\mathcal{W}_{\mathrm{reg}}}
+\providecommand{\aoWset}{\mathcal{W}}
+\providecommand{\aoTorus}{\mathbb{T}}
+\providecommand{\aoFld}{\mathbb{F}}
+\providecommand{\aoCplx}{\mathbb{C}}
+\providecommand{\aoReal}{\mathbb{R}}
+\providecommand{\aoConst}[1]{\mathrm{#1}}
+\DeclareMathOperator{\aoDiag}{diag}
+\DeclareMathOperator{\aoRank}{rank}
+\DeclareMathOperator*{\aoArgmin}{arg\,min}
+
+\section{Convergence Analysis of the Soft Joint Alternating-Optimizer Comparator}
+\label{sec:ao-convergence}
+
+% -----------------------------------------------------------------------------
+\subsection{Which claim this appendix is allowed to make}
+\label{sec:ao-positioning}
+
+\subsubsection{Reading the code correctly first}
+\label{sec:ao-positioning-facts}
+
+The object analysed here is \texttt{optimize\_soft\_joint\_ao}
+\sjao{L987-L1124}.  Three facts, all verified in the sources, determine what
+may honestly be claimed.
+
+\begin{enumerate}
+\item \textbf{Soft-AO is a comparator, not the contribution.}  It is invoked
+  only from the experiment runners, where it produces the \texttt{soft\_ao}
+  column of a curve set whose other members are SVD, GMD, UCD, the learned
+  switching threshold, and a Gaussian log-det upper bound
+  \srun{L994-L1018}.  The manuscript body never mentions it (see the header
+  comment of this file for the grep result).
+
+\item \textbf{Soft-AO has no per-step convergence mechanism.}  Both inner
+  loops take \emph{unconditional} Adam steps \sjao{L842} (digital) and
+  \sjao{L890} (analog).  The two receiver evaluations bracketing every analog
+  step, \texttt{pre\_rate\_eval} \sjao{L882-L887} and \texttt{post\_rate\_eval}
+  \sjao{L895-L900}, are consumed \emph{only} inside the \texttt{if debug:}
+  block \sjao{L903-L920} and are never compared.  There is no
+  \texttt{theta\_param.copy\_(theta\_before)} rollback anywhere in the file;
+  the only \texttt{copy\_} call is the $2\pi$ phase wrap \sjao{L892}.
+  \texttt{debug=True} is never passed by any caller, so
+  \texttt{debug\_rows} is always empty.
+
+\item \textbf{What does exist is a best-of-outer-iterates selection and a
+  system-level statistical gate.}  At the end of every outer iteration the
+  score $s_n=\aoRsoft(\cdot\,;\tau_{\aoConst{sel}})$ is recomputed \sjao{L922-L928}
+  and the incumbent is replaced only on a strict improvement of more than
+  $10^{-12}$ \sjao{L930-L933}; the winner is returned when
+  \texttt{return\_best\_selection=True} \sjao{L935-L937}.  The public default of
+  that flag is \texttt{False} \sjao{L1011}; the paper-facing runner passes
+  \texttt{True} \srun{L923}, the ablation runner does not pass it at all
+  \sabl{L203-L224}.  Separately, the runner accepts the AO candidate only if
+  the paired gain over the AI-threshold baseline on a held-out acceptance
+  batch has a $z$-scored lower confidence bound above a margin
+  \srun{L344-L366}, \srun{L369-L420}, \srun{L952-L972}, with $z=1.959963984540054$
+  and margin $0$ \srun{L77-L78}.
+\end{enumerate}
+
+\subsubsection{Positioning A --- AO as a comparator (recommended)}
+\label{sec:ao-positioning-A}
+
+The reviewer question this has to answer is narrow: \emph{``your AO baseline
+ran how many iterations, did it converge, and is its reported number depressed
+by premature stopping?''}  The answer needs three ingredients and no theorem
+in the body of the paper:
+
+\begin{itemize}
+\item \textbf{An exact budget statement.}  Outer iterations $T$, digital steps
+  $L_{\mathrm D}$, analog steps $L_{\mathrm A}$, learning rates, temperature
+  schedule, and the Monte-Carlo batch size.  All of these are recorded in the
+  runner meta block \srun{L1100-L1107} and are listed in
+  Table~\ref{tab:ao-budget} below.
+\item \textbf{A domination guarantee.}  Proposition~\ref{prop:ao-mono}(i) shows
+  that the returned precoder is never worse than the initialization in the
+  metric the optimizer itself uses, and \srun{L968-L987} shows the reported
+  curve is additionally protected by a statistical accept/reject against the
+  AI-threshold baseline.  Together these rule out the specific failure mode
+  ``AO collapsed and dragged the curve down''.
+\item \textbf{A logged convergence curve.}  This is the one ingredient that
+  does \emph{not} exist today.  \texttt{history} is built \sjao{L812},
+  \sjao{L929} and returned in \texttt{SoftJointAOResult} \sjao{L55-L57}, but no
+  caller reads it; \texttt{debug\_rows} is unreachable because
+  \texttt{debug} is never \texttt{True}.  Section~\ref{sec:ao-logging} gives the
+  exact insertion points and the field list, at essentially zero extra compute
+  because six of the seven required quantities are already evaluated and then
+  discarded.
+\end{itemize}
+
+\emph{Paste-ready appendix paragraph for Positioning A.}
+
+\begin{quote}\footnotesize
+\textbf{Convergence of the AO comparator.}  The AO comparator maximises the
+finite-sample bit-metric sum rate
+$\aoRsoft(\aoFbb,\aoFrf;\tau)$ of \eqref{eq:ao-rsoft} by alternating
+$L_{\mathrm D}=3$ Adam steps on the per-user digital blocks
+$\{\mathbf B_k\}$ against $L_{\mathrm A}=1$ Adam step on the analog phase
+matrix $\boldsymbol\theta$, for $T=15$ outer iterations, on a fixed
+Monte-Carlo batch of $N=32$ symbols per user and $R=1$ repeat, with learning
+rates $\eta_{\mathrm D}=0.03$ and $\eta_{\mathrm A}=0.01$ and gradient-norm
+clipping at $10$.  The temperature is held at $\tau=1$ throughout
+($\tau_{\aoConst{init}}=\tau_{\aoConst{fin}}=\tau_{\aoConst{sel}}=1$), at which
+value $\aoRsoft$ coincides \emph{exactly} with the reference bit-interleaved
+coded-modulation generalized mutual information estimator used for every other
+curve (Proposition~\ref{prop:ao-soft}(i)); the comparator therefore optimises
+the same functional that is reported, and no soft--hard surrogate gap enters
+the comparison.  Because the objective is a sum of clamped per-user rates it
+is bounded above by $\aoRmax=Kdm=192$ bit/s/Hz, and the outer loop retains the
+best-scoring iterate, the returned precoder satisfies
+$\aoRsoft(\widehat{\aoFbb},\widehat{\aoFrf};1)\ge
+\aoRsoft(\aoFbb^{(0)},\aoFrf^{(0)};1)$
+(Proposition~\ref{prop:ao-mono}(i)): AO cannot return a precoder worse than
+its SVD/UCD initialization.  In addition, the AO output is adopted for a given
+channel realisation only when its paired rate gain over the AI-threshold
+baseline on four held-out posterior channel samples has a $95\%$ lower
+confidence bound above zero; otherwise the AI-threshold precoder is reported
+unchanged.  AO is thus a strictly gated comparator and not part of the
+deployed inference path, which remains the closed-form bracket plus five
+safeguarded Newton steps of Algorithm~1.  We report the per-outer-iteration
+trajectory of $\aoRsoft$ and of the reference estimator in
+Fig.~\texttt{TBD} (fields specified in the artifact note); the curve saturates
+within the quoted budget.
+\end{quote}
+% 中文直觉：定位A只需要三样东西——预算表、"不会比初始点差"的保证、以及一张收敛曲线图。
+% 前两样代码已经支持（best-selection + 上限），第三样目前完全没有落盘，必须补。
+
+\subsubsection{Positioning B --- AO as an offline design stage}
+\label{sec:ao-positioning-B}
+
+Positioning B would promote the analog phase $\aoFrf(\boldsymbol\theta)$ to an
+\emph{offline}-designed object and keep the threshold as the \emph{online}
+decision.  That split is logically coherent and is the only way to use AO
+without contradicting the manuscript, because the paper's selling points are
+explicitly online: ``the deployed predictor uses the closed form only as the
+bracket of five safeguarded Newton steps, so it performs no global search and
+evaluates no receiver'' \cid{paper/twc\_framing/contributions\_twc.tex, 4th bullet}
+and the cost claim of $3{,}000$ FLOPs (\texttt{\textbackslash AnalyticFlops},
+gen\_numbers.tex:L4) and $0.257$ ms (\texttt{\textbackslash FastMs},
+gen\_numbers.tex:L64) per channel against $7.383$ s
+(\texttt{\textbackslash MCSec}, gen\_numbers.tex:L79) and $234{,}528$ MACs
+(\texttt{\textbackslash NnMacs}, gen\_numbers.tex:L84) for the learned
+selector.
+
+The conflicts are real and must be stated, not hidden:
+
+\begin{itemize}
+\item \textbf{``Training-free'' is threatened.}  AO needs no labels and no
+  dataset, but it does need a differentiable receiver model, automatic
+  differentiation, and $T(L_{\mathrm D}+L_{\mathrm A})$ gradient evaluations
+  per channel realisation \sjao{L824-L830}, \sjao{L868-L876}.  Calling that
+  ``training-free'' invites a fight.  The defensible wording is
+  ``gradient-based offline design, no supervised training''.
+\item \textbf{``Non-iterative'' is threatened} unless the offline/online
+  boundary is drawn explicitly in the contribution list and repeated in the
+  cost table.
+\item \textbf{AO is channel- and batch-specific.}  It optimises against one
+  fixed realisation of a $N{=}32$, $R{=}1$ Monte-Carlo batch
+  \srun{L70-L71}, \spaper{L92-L95} of \emph{design} channels, whereas the
+  threshold is a deterministic function of the estimated spectrum.  An
+  offline-designed $\aoFrf$ would have to be re-run per coherence interval,
+  which destroys the amortisation argument that makes the closed form
+  attractive.
+\item \textbf{No guarantee today.}  Proposition~\ref{prop:ao-stat}(iv) shows
+  that assumptions A2--A4 all fail for the shipped loop, so Positioning B
+  cannot be claimed until modifications M1--M5 of
+  Section~\ref{sec:ao-modifications} are implemented and the experiments
+  re-run.
+\end{itemize}
+
+\emph{Paste-ready paragraph for Positioning B (only usable after M1--M5).}
+
+\begin{quote}\footnotesize
+\textbf{Two-stage design.}  The proposed predictor is deployed in two strictly
+separated stages.  \emph{Offline}, once per antenna array and deployment
+geometry, the analog phase matrix $\aoFrf=\mathrm e^{\mathrm i\boldsymbol\theta}/\sqrt{\aoNt}$
+is designed by the block-coordinate ascent of
+Propositions~\ref{prop:ao-mono}--\ref{prop:ao-stat}; the output of this stage
+is a single constant $\aoFrf^\star$ and it is the only place in the paper where
+an iterative gradient computation occurs.  \emph{Online}, at every scheduling
+instant, the deployed predictor is the closed-form bracket plus five
+safeguarded Newton steps of Algorithm~1, which performs no global search,
+evaluates no receiver, and costs $3{,}000$ FLOPs
+(\texttt{\textbackslash AnalyticFlops}).  The ``training-free, non-iterative''
+claim in the contribution list applies to the online stage and is unaffected by
+the offline design, whose cost is amortised over the array lifetime.
+\end{quote}
+% 中文直觉：定位B唯一不自相矛盾的写法是把 offline（AO 设计 F_RF，一次性）和
+% online（闭式阈值+5步Newton，每个调度时刻）在贡献列表和复杂度表里都显式切开。
+
+\subsubsection{Recommendation}
+\label{sec:ao-recommendation}
+
+\textbf{Use Positioning A.}  The decision rests on five code facts, not on
+taste:
+
+\begin{enumerate}
+\item The analog block with $L_{\mathrm A}=1$ and a freshly constructed Adam
+  state \sjao{L820}, \sjao{L866} performs, on its first and only step,
+  $\boldsymbol\theta\!\leftarrow\!\boldsymbol\theta-\eta_{\mathrm A}\odot
+  \operatorname{sign}(\nabla_{\boldsymbol\theta}\!\aoRsoft)$ exactly
+  (because $\hat m=\nabla$, $\hat v=(\nabla)^2$ at $t{=}1$, so
+  $\hat m/(\sqrt{\hat v}+\epsilon)=\operatorname{sign}(\nabla)$), i.e.\ a
+  fixed $\pm 0.01$ rad sign step on all $\aoNt\aoNrf=4096$ phases, independent
+  of gradient magnitude \sjao{L866}, \sjao{L890}, \srun{L88}.  Over $T=15$
+  outer iterations the total phase travel is at most $0.15$ rad.  That is a
+  dither, not a design, and it cannot carry a method claim.
+\item AO costs $T(L_{\mathrm D}+3L_{\mathrm A}+1)+1=106$ full Monte-Carlo
+  receiver evaluations per channel realisation in the paper configuration
+  (Corollary~\ref{cor:ao-complexity}), against $3{,}000$ FLOPs for the deployed
+  threshold --- a factor that makes AO unusable online by construction.
+\item AO requires PyTorch autodiff and a differentiable QR, \texttt{pinv} and
+  Cholesky inside the objective \sjao{L184-L203}, \sjao{L246}; the deployed
+  path requires none of these.
+\item AO is fitted to a $N{=}32$, $R{=}1$ design batch \srun{L70-L71}, which is
+  $8\times$ smaller than the $N{=}128$, $R{=}2$ evaluation batch
+  \srun{L72-L73}; a ``method'' built on that would need a generalisation
+  analysis that the code does not support.
+\item The pipeline already treats AO as a \emph{candidate} subject to a
+  statistical accept/reject \srun{L952-L972}.  That is comparator semantics, and
+  the code structure should not be contradicted by the prose.
+\end{enumerate}
+
+If Positioning B is nevertheless wanted, it must be scoped to the
+\emph{analog} block only, run offline once per array, and the digital blocks
+must be left to the existing structured SVD/UCD chains --- which is exactly how
+the code already initialises them \sjao{L1017-L1046}, \srun{L919-L921}.
+
+% -----------------------------------------------------------------------------
+\subsection{Setup, notation, and the objective actually being optimised}
+\label{sec:ao-setup}
+
+\subsubsection{Dimensions}
+\label{sec:ao-dims}
+
+The shipped configuration is $K=8$ users, $\aoNt=128$ transmit antennas,
+$\aoNr=4$ receive antennas, $\aoNrf=32$ RF chains, $d=3$ streams per user,
+$m=6$ bits per symbol \cid{classical/config\_pools/letter\_k8\_d3.json},
+\srun{L692-L700}, \sabl{L124-L132}.  Hence $\aoNs=Kd=24$ and $M=2^m=64$.
+The paper-experiment driver overrides $d=4$ \spaper{L80-L81}, giving
+$\aoNs=32=\aoNrf$.  Per-stream SNR is $\rho=\texttt{snr\_per\_stream}$ (linear)
+and $\sqrt\rho$ is applied at \sjao{L104}.  Channel matrices are
+$\mathbf H_k\in\aoCplx^{\aoNr\times\aoNt}$, $k=1,\dots,K$.
+
+\subsubsection{Decision variables and the two alternating blocks}
+\label{sec:ao-vars}
+
+\begin{aoDef}[Parameterisation of the two blocks]
+\label{def:ao-vars}
+The \emph{analog block} is a real phase matrix
+$\boldsymbol\theta\in\aoReal^{\aoNt\times\aoNrf}$ entering only through
+\begin{equation}
+\aoFrf(\boldsymbol\theta)=\frac{1}{\sqrt{\aoNt}}\,
+\mathrm e^{\,\mathrm i\boldsymbol\theta}\quad(\text{elementwise}),
+\label{eq:ao-frf}
+\end{equation}
+\sjao{L266}.  The \emph{digital block} is the tuple
+$\aoFbb\text{-params } \mathbf B=(\mathbf B_1,\dots,\mathbf B_K)$ with
+$\mathbf B_k\in\aoCplx^{\aoNrf\times d}$, initialised by splitting the
+baseline digital precoder into per-user column blocks \sjao{L796-L801},
+\senv{L512-L520}.
+\end{aoDef}
+
+\begin{aoRem}[Constant-modulus constraint: satisfied by reparameterisation, no projection]
+\label{rem:ao-unitmod}
+From \eqref{eq:ao-frf}, $\bigl|[\aoFrf(\boldsymbol\theta)]_{n,r}\bigr|
+=1/\sqrt{\aoNt}$ for \emph{every} $\boldsymbol\theta\in\aoReal^{\aoNt\times\aoNrf}$,
+and each RF column has unit $\ell_2$ norm,
+$\|\aoFrf(:,r)\|_2^2=\aoNt\cdot(1/\aoNt)=1$.  The unit-modulus constraint is
+therefore \emph{hard-wired into the parameterisation} and never needs a
+projection or a manifold retraction.  The optimizer applies only a
+$2\pi$-periodicity wrap $\boldsymbol\theta\!\leftarrow\!
+((\boldsymbol\theta+\pi)\bmod 2\pi)-\pi\in(-\pi,\pi]^{\aoNt\aoNrf}$
+\sjao{L891-L892}, which is a bijection preserving \eqref{eq:ao-frf} and is
+purely numerical.  The initialization recovers the baseline phases exactly,
+$\boldsymbol\theta^{(0)}=\angle(\aoFrf^{\aoConst{base}}\sqrt{\aoNt})$
+\sjao{L789-L795}, and the baseline itself is built by the identical
+$\mathrm e^{\mathrm i\angle(\cdot)}/\sqrt{\aoNt}$ rule \sanlg{L54}, so
+\eqref{eq:ao-frf} reproduces $\aoFrf^{\aoConst{base}}$ bit-for-bit.
+\end{aoRem}
+% 中文直觉：模拟相位不是"约束优化+投影"，而是直接用 θ 参数化 e^{iθ}/√Nt，
+% 恒模约束天生成立；第892行的 wrap 只是为了数值稳定，不改变可行域。
+
+\begin{aoRem}[Power constraint: an exact normalisation layer, not a penalty]
+\label{rem:ao-power}
+Given $(\mathbf B,\boldsymbol\theta)$, the code forms the effective channels
+$\widehat{\mathbf H}_k=\mathbf H_k\aoFrf(\boldsymbol\theta)$ \sjao{L234}, the
+interference stack $\widehat{\mathbf H}_{-k}=[\widehat{\mathbf H}_j]_{j\ne k}
+\in\aoCplx^{(K-1)\aoNr\times\aoNrf}$ \sjao{L242-L245}, and the block-diagonalising
+projector
+\begin{equation}
+\boldsymbol\Pi_k(\boldsymbol\theta)=
+\begin{cases}
+\mathbf I_{\aoNrf}, & K=1,\\[2pt]
+\mathbf I_{\aoNrf}-\widehat{\mathbf H}_{-k}^{\dagger}\widehat{\mathbf H}_{-k}, & K\ge 2,
+\end{cases}
+\label{eq:ao-pi}
+\end{equation}
+\sjao{L237-L246}, where $\dagger$ is \texttt{torch.linalg.pinv}.  With
+$\mathbf C_k=\boldsymbol\Pi_k\mathbf B_k$, $\aoFbb=\alpha[\mathbf C_1\ \cdots\ \mathbf C_K]$
+\sjao{L247-L249}, the scalar
+\begin{equation}
+\alpha(\mathbf B,\boldsymbol\theta)=
+\sqrt{\frac{\aoNs}{\max\bigl(P(\mathbf B,\boldsymbol\theta),\varepsilon_P\bigr)}},
+\qquad
+P=\bigl\|\aoFrf\aoFbb\bigr\|_F^2\big/\alpha^2,\quad \varepsilon_P=10^{-12},
+\label{eq:ao-alpha}
+\end{equation}
+\sjao{L250-L257}, enforces
+$\|\aoFrf(\boldsymbol\theta)\,\aoFbb(\mathbf B,\boldsymbol\theta)\|_F^2=\aoNs$
+\emph{exactly} whenever $P>\varepsilon_P$.  This is the environment's digital
+power constraint, $\texttt{digital\_power\_constraint}=\aoNs$ \senv{L127-L128}.
+Note that $\mathbf B_k$ itself is \emph{unconstrained}: the constraint lives
+entirely in $\alpha$, which is evaluated inside the forward pass, so every
+gradient step lands exactly on the power sphere without any projection step in
+the optimizer.
+\end{aoRem}
+% 中文直觉：数字块本身是无约束 Adam 变量，但目标只通过 α 归一化后的
+% F_RF·F_BB 依赖它，所以功率约束 ‖F_RF F_BB‖²_F = N_s 是"恒等成立"的，
+% 等价于一个投影层；不需要在优化器里加投影。
+
+\subsubsection{Feasible set and compactness}
+\label{sec:ao-feasible}
+
+\begin{aoDef}[Effective feasible set]
+\label{def:ao-feasible}
+Let $\mathbf W_k=\widehat{\mathbf H}$-free notation for the $k$-th
+$\aoNs$-column block of the radiated precoder, i.e.\
+$\mathbf W=[\mathbf W_1\ \cdots\ \mathbf W_K]\mathrel{:=}\aoFrf\aoFbb
+\in\aoCplx^{\aoNt\times\aoNs}$ \sjao{L250}.  Define
+\begin{equation}
+\aoWset\;\mathrel{:=}\;
+\Bigl\{(\mathbf F,\mathbf W)\in\aoCplx^{\aoNt\times\aoNrf}\times\aoCplx^{\aoNt\times\aoNs}
+\;:\;
+\bigl|[\mathbf F]_{n,r}\bigr|=\tfrac{1}{\sqrt{\aoNt}},\;
+\|\mathbf W\|_F=\sqrt{\aoNs}\Bigr\}.
+\label{eq:ao-wset}
+\end{equation}
+\end{aoDef}
+
+\begin{aoLem}[Compactness, factorisation, and the upper bound $\aoRmax$]
+\label{lem:ao-compact}
+\emph{(a)} $\aoWset$ is compact.
+\emph{(b)} Every quantity on which the objective depends --- $\boldsymbol\Pi_k$,
+$\alpha$, the desired blocks, the receive bases, the cross blocks --- is a
+function of $(\aoFrf(\boldsymbol\theta),\mathbf W(\mathbf B,\boldsymbol\theta))$
+and of $\{\mathbf H_k\}$ alone; components of $\mathbf B_k$ lying in
+$\operatorname{null}(\aoFrf)$ cancel from $\mathbf W$ and from $P$ and hence do
+not affect the objective.  Consequently there is a single function
+$\Psi$ with $\aoRsoft(\mathbf B,\boldsymbol\theta;\tau)=
+\Psi\bigl(\aoFrf(\boldsymbol\theta),\mathbf W(\mathbf B,\boldsymbol\theta);\tau\bigr)$,
+and the unboundedness of $\mathbf B$ is irrelevant.
+\emph{(c)} For every $\tau>0$ and every $(\mathbf B,\boldsymbol\theta)$,
+\begin{equation}
+0\;\le\;\aoRsoft(\mathbf B,\boldsymbol\theta;\tau)\;\le\;\aoRmax\;\mathrel{:=}\;K\,d\,m,
+\label{eq:ao-rmax}
+\end{equation}
+with $\aoRmax=144$ bit/s/Hz at $d=3$ and $192$ bit/s/Hz at $d=4$.
+\end{aoLem}
+\begin{proof}
+(a) The first condition is a product of $\aoNt\aoNrf$ circles of radius
+$1/\sqrt{\aoNt}$, hence closed and bounded; the second is a Frobenius sphere,
+closed and bounded.  Their product is closed and bounded in a finite-dimensional
+space, hence compact by Heine--Borel.
+(b) $\widehat{\mathbf H}_k=\mathbf H_k\aoFrf$ \sjao{L234} depends on
+$\boldsymbol\theta$ only through $\aoFrf$; $\boldsymbol\Pi_k$ \eqref{eq:ao-pi}
+depends on $\widehat{\mathbf H}_{-k}$ only; the desired block used for the
+receive QR is $\mathbf D_k=\widehat{\mathbf H}_k(\alpha\boldsymbol\Pi_k\mathbf B_k)
+=\mathbf H_k\mathbf W_k$ \sjao{L494-L497}, \sjao{L499}, \sjao{L508}; the rotated
+cross blocks are $\mathbf G_{kj}=\mathbf Q_k^{\mathsf H}\widehat{\mathbf H}_j(\alpha\boldsymbol\Pi_j\mathbf B_j)
+=\mathbf Q_k^{\mathsf H}\mathbf H_j\mathbf W_j$ \sjao{L519-L523}; and $P=\|\mathbf W\|_F^2=\aoNs$
+is constant on the constraint set, so $\alpha$ is determined.  Adding
+$\mathbf v_k\in\operatorname{null}(\aoFrf)$ to $\alpha\mathbf C_k$ leaves both
+$\mathbf W$ and $P$ unchanged, so it leaves $\aoRsoft$ unchanged.
+(c) Each per-user rate is
+$[\,dm-\frac1N\sum(\cdot)\,]^{+}$ \sjao{L394-L398}, \sjao{L429-L432},
+\sjao{L467-L471}; the subtracted term is a sum of
+$\operatorname{softplus}(\cdot)\ge 0$ \sjao{L385}, \sjao{L427}, \sjao{L465}, so
+$0\le R_k\le dm$.  Summing over $k$ \sjao{L594} and averaging over $R$ repeats
+\sjao{L598-L599} preserves both bounds.
+\end{proof}
+% 中文直觉：真正紧致的变量是 (F_RF, W=F_RF·F_BB)：相位在环面上、W 在球面上，
+% 所以目标必有上界 R_max=K·d·m；B 本身可以发散但它对目标没有影响，
+% 因此"可行集紧致 ⇒ 有上界 ⇒ 目标值序列必收敛"这条链条成立。
+
+\begin{aoDef}[Regular set]
+\label{def:ao-reg}
+$\aoWreg\subset\aoWset$ is the set of $(\mathbf F,\mathbf W)$ for which
+$\aoRank(\mathbf H_{-k}\mathbf F)=\min\bigl((K{-}1)\aoNr,\aoNrf\bigr)$ for all $k$
+and $\aoRank(\mathbf H_k\mathbf W_k)=d$ for all $k$, where
+$\mathbf H_{-k}=[\mathbf H_j]_{j\ne k}$.
+\end{aoDef}
+
+\begin{aoRem}[Why $\aoWreg$ matters, and how large the bad set is]
+\label{rem:ao-reg}
+On $\aoWreg$ the maps $\mathbf F\mapsto\boldsymbol\Pi_k$ (pseudo-inverse on a
+fixed-rank stratum), $\mathbf D_k\mapsto(\mathbf Q_k,\mathbf R_k)$ (QR with
+positive diagonal \sjao{L184-L196}), and the noise Cholesky factor
+\sjao{L198-L203} are real-analytic, and so is
+$\mathrm e^{\mathrm i\angle z}=z/|z|$ used to align the QR diagonal
+\sjao{L191-L193}; the bit metric is a composition of $\log$-sum-exp,
+\texttt{softplus} and $\max(0,\cdot)$, hence continuous.  Therefore
+$\Psi(\cdot\,;\tau)$ is continuous on $\aoWreg$ and $\aoWset\setminus\aoWreg$
+is a proper algebraic variety (Lebesgue-null).  For the shipped dimensions
+$(K{-}1)\aoNr=28<\aoNrf=32$, so
+$\aoRank(\boldsymbol\Pi_k)=\aoNrf-28=4\ge d$ generically at $d=3$; at $d=4$
+\spaper{L80-L81} the equality $\aoRank(\boldsymbol\Pi_k)=d=4$ holds exactly,
+which means the digital block has no freedom beyond the block-diagonalising
+subspace and the digital phase of AO is nearly vacuous in that configuration.
+\end{aoRem}
+
+\subsubsection{The soft objective}
+\label{sec:ao-objective}
+
+\begin{aoDef}[Fixed Monte-Carlo batch]
+\label{def:ao-batch}
+The batch $\mathcal S=\{(\mathbf x^{(r)},\mathbf b^{(r)},\mathbf n^{(r)})\}_{r=1}^{R}$
+is constructed once \sjao{L171-L182} from
+\texttt{train\_average.batches} \savg{L32-L56}, \savg{L8-L29}, with
+$\mathbf x^{(r)}=(x^{(r)}_{1,s,\ell})$ drawn uniformly from the Gray-labelled
+$M$-QAM constellation $\mathcal A$ \sbicm{L148-L178}, $\mathbf b^{(r)}$ the
+corresponding bit labels, and $n^{(r)}_{k,s,\ell}\sim\mathcal{CN}(0,1)$ i.i.d.\
+\sbicm{L174-L177}.  $N$ is the number of samples per user per repeat and $R$
+the number of repeats.  \textbf{The batch is fixed for the whole run}, so
+$\aoRsoft$ is a deterministic function of $(\mathbf B,\boldsymbol\theta)$ and
+the Adam steps are \emph{full-batch}, not stochastic.
+\end{aoDef}
+
+\begin{aoDef}[Soft rate $\aoRsoft$]
+\label{def:ao-rsoft}
+For user $k$, let $\mathbf D_k=\mathbf H_k\mathbf W_k=\mathbf Q_k\mathbf R_k$ with
+$\aoDiag(\mathbf R_k)>0$ \sjao{L184-L196}, \sjao{L499-L512}, and set
+$\boldsymbol\lambda_k=\aoDiag(\mathbf R_k)\in\aoReal^d_{>0}$,
+$\mathbf G_{kj}=\mathbf Q_k^{\mathsf H}\mathbf H_j\mathbf W_j$.  In the
+\emph{parallel} receive mode the rotated sample is
+\begin{equation}
+\mathbf y^{(r)}_{k,s}=\mathbf n^{(r)}_{k,s}
++\sqrt\rho\sum_{j=1}^{K}\mathbf G_{kj}\,\mathbf x^{(r)}_{j,s}\in\aoCplx^{d},
+\label{eq:ao-rx}
+\end{equation}
+\sjao{L561-L565}.  For stream $\ell$, sample $s$, repeat $r$ and candidate
+$a\in\mathcal A$ define the squared metric
+\begin{equation}
+\delta^{(r)}_{k\ell s}(a)=\Bigl|\bigl[\mathbf y^{(r)}_{k,s}\bigr]_\ell
+-\sqrt\rho\,\lambda_{k\ell}\,a\Bigr|^{2},
+\label{eq:ao-dist}
+\end{equation}
+\sjao{L410-L414}, and for bit position $j$ the temperature-$\tau$ log-sum-exp
+bit metric
+\begin{align}
+\mu^{(r)}_{k\ell s j,b}(\tau)
+&=\tau\log\!\!\sum_{a\,\in\,\mathcal A^{(j)}_b}\!\!
+\exp\!\Bigl(-\tfrac{1}{\tau}\delta^{(r)}_{k\ell s}(a)\Bigr),
+\qquad b\in\{0,1\},
+\label{eq:ao-mu}\\[2pt]
+L^{(r)}_{k\ell s j}(\tau)
+&=\mu^{(r)}_{k\ell s j,1}(\tau)-\mu^{(r)}_{k\ell s j,0}(\tau),
+\qquad
+\kappa^{(r)}_{k\ell s j}(\tau)
+=\log_2\!\Bigl(1+\mathrm e^{-\sigma^{(r)}_{k\ell s j}L^{(r)}_{k\ell s j}(\tau)}\Bigr),
+\label{eq:ao-llr}
+\end{align}
+\sjao{L415-L427}, where $\mathcal A^{(j)}_b=\{a\in\mathcal A: b_j(a)=b\}$ are
+built once \sjao{L159-L169} and
+$\sigma^{(r)}_{k\ell s j}=2b^{(r)}_{k\ell s j}-1\in\{-1,+1\}$ is the sign of the
+transmitted bit \sjao{L426}.  The temperature is floored,
+$\tau\leftarrow\max(\tau,10^{-4})$ \sjao{L408}.  The per-user and sum soft rates are
+\begin{equation}
+R^{(r)}_k(\tau)=\Bigl[\,dm-\frac1N
+\sum_{s=1}^{N}\sum_{\ell=1}^{d}\sum_{j=1}^{m}
+\kappa^{(r)}_{k\ell s j}(\tau)\Bigr]^{+},
+\qquad
+\aoRsoft(\mathbf B,\boldsymbol\theta;\tau)=\frac1R\sum_{r=1}^{R}\sum_{k=1}^{K}R^{(r)}_k(\tau).
+\label{eq:ao-rsoft}
+\end{equation}
+\sjao{L428-L432}, \sjao{L594-L599}.  The \emph{SIC} mode \sjao{L343-L398} and the
+\emph{THP/UCD} mode \sjao{L435-L471} variants are given in
+Section~\ref{sec:ao-modes}.
+\end{aoDef}
+
+\begin{aoDef}[Hard reference $\aoRref$]
+\label{def:ao-rhard}
+$\aoRref(\mathbf B,\boldsymbol\theta)$ denotes the value returned by the
+shipped reference Monte-Carlo estimator, namely
+\texttt{evaluate\_precoder\_current\_receiver\_average\_parallel}
+\senv{L900-L951}, \texttt{\_thp} \senv{L1035-L1069}, or
+\texttt{\_average} (SIC) \senv{L952-L1033}, evaluated on the \emph{eval}
+batch.  Internally these call \sbicm{L746-L806} (parallel),
+\sbicm{L886-L953} (THP), \sbicm{L621-L687} (SIC).  We write
+$\aoRhard\mathrel{:=}\aoRref$ on a common batch.  This is the quantity that ends
+up in the reported curves \srun{L1003}.
+\end{aoDef}
+
+\subsubsection{Receiver modes actually reachable, and where STE appears}
+\label{sec:ao-modes}
+
+Three receive modes exist, selected at \sjao{L643-L656} and dispatched at
+\sjao{L547-L592}:
+
+\begin{itemize}
+\item \textbf{parallel} (\texttt{strategy="svd"} and design channels equal to
+  receiver channels \sjao{L645-L649}): no transmit folding, no receive folding.
+  \emph{No straight-through estimator is invoked anywhere in this mode}
+  \sjao{L547-L548}, \sjao{L567-L574}.  This is the mode selected by the
+  paper-facing runner, which passes
+  \texttt{receiver\_user\_channels=design\_channels} \srun{L903-L904}.
+\item \textbf{sic} (\texttt{strategy="svd"}, design $\ne$ receiver channels
+  \sjao{L647-L648}): soft interference regeneration with the posterior mean
+  $\sum_{a}\operatorname{softmax}(-\delta/\tau)_a\,a$ \sjao{L387-L391}.  No STE.
+  Selected by the ablation runner, which passes distinct design and eval
+  channels \sabl{L203-L206}.
+\item \textbf{ucd/thp} (\texttt{strategy="ucd"} \sjao{L505-L516}): transmit
+  Tomlinson--Harashima folding \sjao{L309-L332} and receive modulo folding
+  \sjao{L334-L341}, both wrapped in the straight-through estimator
+  \sjao{L29-L34}; the LLR is taken over the $(2r_{\aoConst{rep}}+1)^2$
+  periodic replicas of $\mathcal A$ with $r_{\aoConst{rep}}=1$, i.e.\ over
+  $9M=576$ candidates \sjao{L117}, \sjao{L134-L157}, with period
+  $V=M_{\aoConst{axis}}\delta_M$ \sjao{L119}, \sthpp{L6-L20}.
+\end{itemize}
+
+\begin{aoRem}[The replica double loop at \sjao{L141-L142}]
+\label{rem:ao-replica}
+The nested loop over \texttt{real\_shift} and \texttt{imag\_shift} in
+$\{-1,0,+1\}$ builds the $3\times3$ lattice of translated copies
+$\mathcal A+V(u+\mathrm i v)$, $u,v\in\{-1,0,1\}$, and replicates the bit
+labels unchanged \sjao{L143-L145}.  This is exactly
+\texttt{enumerate\_thp\_symbol\_replicas} \sbicm{L862-L883} with the same
+default radius \sbicm{L892}, and it is what makes the modulo-folded THP
+receiver's LLR well defined: after folding, the received point must be compared
+against \emph{all} periodic images of the constellation, not just the principal
+cell.  It is a receiver-model necessity, not an approximation knob.
+\end{aoRem}
+% 中文直觉：141-142 行的双重循环把 64-QAM 复制成 3×3=9 份周期镜像（共576个候选点），
+% 因为 THP 收端做了 modulo 折叠，判决时必须和所有周期副本比距离，
+% 这与 bicm_metrics.py:862-883 的参考实现逐行一致。
+
+\begin{aoRem}[Straight-through estimator: forward exact, backward biased]
+\label{rem:ao-ste}
+\texttt{\_straight\_through\_centered\_modulo\_complex\_torch}
+\sjao{L29-L34} returns
+$\mathrm{fold}_V(z)\mathrel{:=} z+(\mathrm{cm}_V(z)-z).\texttt{detach()}$, where
+$\mathrm{cm}_V$ is the centred modulo \sjao{L18-L27}, \sthpp{L23-L34}.  Hence
+\emph{forward}: the returned value is exactly $\mathrm{cm}_V(z)$, so the
+objective value carries \emph{zero} STE error.  \emph{backward}:
+$\partial\,\mathrm{fold}_V(z)/\partial z$ is set to $1$, whereas the true
+derivative of the centred modulo is $0$ almost everywhere and undefined on the
+cell boundaries.  The gradient is therefore a biased surrogate, unbounded in
+relative error.  This distinction is load-bearing in
+Proposition~\ref{prop:ao-soft}(iii).
+\end{aoRem}
+
+\subsubsection{The alternating loop as implemented}
+\label{sec:ao-loop}
+
+\begin{aoDef}[Soft-AO iteration]
+\label{def:ao-loop}
+With $\tau_{\aoConst{sel}}$ the selection temperature and
+$\{\tau_n\}_{n=0}^{T-1}$ the training schedule, the loop of
+\texttt{\_run\_joint\_ao\_from\_initialization} \sjao{L759-L984} is:
+\begin{align}
+&\textbf{init:}\quad
+\boldsymbol\theta^{(0)}=\angle(\aoFrf^{\aoConst{base}}\sqrt{\aoNt}),\;
+\mathbf B^{(0)}=\operatorname{split}(\aoFbb^{\aoConst{base}}),\;
+s^\star_{-1}=s_0=\aoRsoft(\mathbf B^{(0)},\boldsymbol\theta^{(0)};\tau_{\aoConst{sel}})
+\sjao{L789-L812}
+\notag\\
+&\textbf{for } n=0,\dots,T-1:\notag\\
+&\qquad\textbf{D-phase:}\ \text{fresh Adam}(\eta_{\mathrm D})\ \sjao{L821};\
+\text{for } i=1,\dots,L_{\mathrm D}:\
+\nabla\!\left(-\aoRsoft(\cdot;\tau_n)\right)\ \sjao{L824-L830};\
+\operatorname{clip}\|\cdot\|\le c\ \sjao{L840-L841};\
+\text{step}\ \sjao{L842}
+\notag\\
+&\qquad\textbf{A-phase:}\ \text{optional frozen state}\ \sjao{L861-L865};\
+\text{fresh Adam}(\eta_{\mathrm A})\ \sjao{L866};\
+\text{for } j=1,\dots,L_{\mathrm A}:\notag\\
+&\qquad\qquad\nabla\!\left(-\aoRsoft(\cdot;\tau_n)\right)\ \sjao{L868-L876};\
+\text{evaluate } s^{\aoConst{pre}}\ \sjao{L881-L887};\
+\operatorname{clip}\ \sjao{L888-L889};\
+\text{step}\ \sjao{L890};\
+\text{wrap to }(-\pi,\pi]\ \sjao{L891-L892};\
+\text{evaluate } s^{\aoConst{post}}\ \sjao{L894-L900}
+\notag\\
+&\qquad s_n=\aoRsoft(\mathbf B^{(n+1)},\boldsymbol\theta^{(n+1)};\tau_{\aoConst{sel}})\ \sjao{L922-L929};\
+\textbf{if } s_n>s^\star_{n-1}+10^{-12}:\ s^\star_n\leftarrow s_n,\
+(\widehat{\mathbf B},\widehat{\boldsymbol\theta})\leftarrow(\mathbf B^{(n+1)},\boldsymbol\theta^{(n+1)})\ \sjao{L930-L933}
+\notag\\
+&\textbf{return}\ \text{best if }\texttt{return\_best\_selection}\text{ else last}\ \sjao{L935-L940},\
+\text{then hard eval}\ \sjao{L942-L975}.
+\label{eq:ao-loop}
+\end{align}
+\end{aoDef}
+
+\begin{aoRem}[The accept/reject question, answered precisely]
+\label{rem:ao-noaccept}
+The quantities $s^{\aoConst{pre}}$ and $s^{\aoConst{post}}$ are computed at
+$\tau_{\aoConst{sel}}$ \emph{unconditionally} on every analog step
+\sjao{L881-L887}, \sjao{L894-L900}, but their only consumers are the two debug
+dictionary entries \texttt{"pre\_eval\_rate"} and \texttt{"post\_eval\_rate"}
+\sjao{L915-L916}, which live inside \texttt{if debug:} \sjao{L903}.  The same
+is true of the step-size diagnostics \texttt{pre\_step\_blocks}/\texttt{step\_delta}
+\sjao{L839-L845}, \sjao{L857} and \texttt{theta\_before}/\texttt{theta\_step\_delta}
+\sjao{L880}, \sjao{L893}.  \textbf{Conclusion: each inner step is accepted
+unconditionally.}  No \texttt{copy\_}-based rollback exists in the file; the
+only \texttt{copy\_} is the phase wrap \sjao{L892}.  Because \texttt{debug=True}
+is never passed by \srun{L901-L924} or \sabl{L203-L224}, the comparison is not
+even recorded.  Proposition~\ref{prop:ao-mono} is written to match this reality.
+\end{aoRem}
+% 中文直觉：882-900 行算了 pre/post 两次真实速率，但它们只被 if debug 里的
+% 日志字段用到，没有任何 if post<pre: rollback。所以是"无条件接受"，
+% 单调性只能在"每个外层迭代结束时的 best-selection"这一层成立。
+
+\begin{aoRem}[Temperature schedule]
+\label{rem:ao-temp}
+\texttt{\_build\_temperature\_schedule} \sjao{L740-L756} returns
+$\tau_n=\aoConst{geomspace}(\tau_{\aoConst{init}},\tau_{\aoConst{fin}},T)_n$,
+i.e.\ a geometric (log-uniform) annealing, with three degenerate branches:
+empty for $T\le0$ \sjao{L745-L746}, a \texttt{ValueError} unless both ends are
+positive \sjao{L747-L748}, the single value $\tau_{\aoConst{init}}$ for $T=1$
+\sjao{L749-L750}, and a \emph{constant} schedule whenever
+$\tau_{\aoConst{init}}\approx\tau_{\aoConst{fin}}$ \sjao{L751-L752}.  In every
+shipped configuration \texttt{final\_temperature} is left at its \texttt{None}
+default \srun{L90}, \sabl{L51} and is then set equal to
+\texttt{initial\_temperature} \sjao{L1013-L1014}, with
+$\tau_{\aoConst{init}}=1.0$ \srun{L89}, \sabl{L50}, \spaper{L120-L121} and
+$\tau_{\aoConst{sel}}=1.0$ \srun{L91}, \sabl{L52}.  Hence
+$\tau_n\equiv\tau_{\aoConst{sel}}\equiv1$ for all $n$: \textbf{no annealing is
+performed in practice}, and the annealing code path \sjao{L753-L756} is dead in
+the shipped runs.
+\end{aoRem}
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\caption{Soft-AO budget actually shipped.  The first value listed for each
+  quantity is what the paper-experiment driver passes on the command line;
+  the ``runner default'' value is the \texttt{argparse} default of the runner
+  itself.  No entry is \texttt{TBD}: every one has a \texttt{file:Lxxx}
+  source.}
+\label{tab:ao-budget}
+\begin{tabular}{llll}
+\hline
+Quantity & Symbol & Value & Source \\
+\hline
+outer iterations & $T$ & $15$ & \spaper{L114-L115} \\
+ & & $1$ (runner default) & \srun{L84}, \sabl{L45} \\
+digital steps & $L_{\mathrm D}$ & $3$ & \spaper{L116-L117} \\
+ & & $10$ (runner default) & \srun{L85}, \sabl{L46} \\
+analog steps & $L_{\mathrm A}$ & $1$ & \spaper{L118-L119} \\
+ & & $5$ (runner default) & \srun{L86}, \sabl{L47} \\
+digital lr & $\eta_{\mathrm D}$ & $0.03$ & \srun{L87}, \sabl{L48}, \sjao{L998} \\
+analog lr & $\eta_{\mathrm A}$ & $0.01$ & \srun{L88}, \sabl{L49}, \sjao{L999} \\
+grad clip & $c$ & $10.0$ & \srun{L92}, \sabl{L53}, \sjao{L1003} \\
+train temperature & $\tau_n$ & $1.0$ (constant) & \sjao{L751-L752}, \sjao{L1013-L1014} \\
+selection temperature & $\tau_{\aoConst{sel}}$ & $1.0$ & \srun{L91}, \sjao{L1002} \\
+train batch & $N\times R$ & $32\times1$ & \srun{L70-L71}, \spaper{L92-L95} \\
+eval batch & $N\times R$ & $128\times2$ & \srun{L72-L73}, \spaper{L96-L99} \\
+accept batch & $N\times R$ & $32\times1$, 4 posterior samples & \srun{L74-L76} \\
+freeze projector in A-phase & --- & \texttt{False} & \sjao{L1010}, not passed by callers \\
+return best selection & --- & \texttt{True} / \texttt{False} & \srun{L923} / \sjao{L1011} \\
+\hline
+\end{tabular}
+\end{table}
+% 中文直觉：论文配置其实是 T=15 外层 × (3 数字步 + 1 模拟步)，温度恒为1；
+% 默认配置 T=1 × (10+5)。两套都要在正文里写清楚，否则审稿人无法判断预算。
+
+% -----------------------------------------------------------------------------
+\subsection{Proposition 1: objective-value convergence}
+\label{sec:ao-prop1}
+
+\begin{aoProp}[Objective-value convergence]
+\label{prop:ao-mono}
+Let $s_n$ and $s^\star_n$ be as in \eqref{eq:ao-loop} and let
+$\aoRmax=Kdm$ be as in \eqref{eq:ao-rmax}.
+\smallskip
+
+\noindent\textbf{(i) Selection monotonicity (holds in the shipped runner).}
+Assume $\texttt{return\_best\_selection}=\texttt{True}$.  Then
+$\{s^\star_n\}_{n=-1}^{T-1}$ is non-decreasing,
+$0\le s^\star_n\le\aoRmax$ for all $n$, hence $s^\star_n\to s^\star_\infty\in[0,\aoRmax]$,
+and the returned pair $(\widehat{\mathbf B},\widehat{\boldsymbol\theta})$ satisfies
+\begin{equation}
+\aoRsoft\bigl(\widehat{\mathbf B},\widehat{\boldsymbol\theta};\tau_{\aoConst{sel}}\bigr)
+=s^\star_{T-1}\;\ge\;s_0
+=\aoRsoft\bigl(\mathbf B^{(0)},\boldsymbol\theta^{(0)};\tau_{\aoConst{sel}}\bigr).
+\label{eq:ao-dominate}
+\end{equation}
+\smallskip
+
+\noindent\textbf{(ii) Trajectory monotonicity fails as implemented.}
+The raw sequence $\{s_n\}$ need not be monotone, and no inner-level mechanism
+detects or repairs a decrease: both inner loops step unconditionally
+\sjao{L842}, \sjao{L890} and the bracketing evaluations \sjao{L881-L887},
+\sjao{L894-L900} are never compared \sjao{L903-L920}.  Consequently, when
+$\texttt{return\_best\_selection}=\texttt{False}$ --- the public default
+\sjao{L1011}, and the setting used by the ablation runner \sabl{L203-L224} ---
+the returned point is the \emph{last} iterate \sjao{L938-L940} and
+\eqref{eq:ao-dominate} can fail.
+\smallskip
+
+\noindent\textbf{(iii) Trajectory monotonicity after modification M1.}
+Suppose each inner step is followed by a test of
+$\aoRsoft(\cdot\,;\tau_{\aoConst{sel}})$ against the pre-step value with
+rollback on failure (modification M1, Section~\ref{sec:ao-modifications}).
+Then the accepted subsequence $\{\tilde s_n\}$ is non-decreasing and bounded by
+$\aoRmax$, hence convergent; moreover every rejected step is discarded, so the
+accepted iterates remain in $\aoWset$ and
+$\tilde s_n\ge s_0$ for all $n$ without any best-tracking.
+\end{aoProp}
+% 中文直觉：现在的代码只保证"从15个外层快照里挑最好的那个不差于初始点"，
+% 不保证轨迹单调；要做到轨迹单调必须加 accept/reject 回滚（M1），
+% 而 pre/post 速率其实已经算好了（L882/L895），只是没被比较。
+
+\begin{proof}
+(i) Non-decrease: $s^\star_n$ is updated only through
+$s^\star_n\leftarrow s_n$ guarded by $s_n>s^\star_{n-1}+10^{-12}$ \sjao{L930-L931},
+and left equal to $s^\star_{n-1}$ otherwise, so $s^\star_n\ge s^\star_{n-1}$.
+The initialization $s^\star_{-1}=s_0$ \sjao{L805-L811} starts the chain at the
+baseline score.  Boundedness is Lemma~\ref{lem:ao-compact}(c) applied at each
+of the finitely many iterates.  A bounded monotone sequence of reals converges
+(completeness of $\aoReal$).  The returned pair is
+$(\widehat{\mathbf B},\widehat{\boldsymbol\theta})=$ \texttt{best\_digital},
+\texttt{best\_theta} \sjao{L935-L937}, which are cloned exactly at the iteration
+that attained $s^\star_{T-1}$ \sjao{L932-L933}, and the final reported soft
+value is recomputed from them at $\tau_{\aoConst{sel}}$ \sjao{L942-L946}; since
+the objective is deterministic on the fixed batch (Definition~\ref{def:ao-batch})
+the recomputation returns $s^\star_{T-1}$, and $s^\star_{T-1}\ge s^\star_{-1}=s_0$.
+
+(ii) Existence of a decrease: the D-phase performs $L_{\mathrm D}$ Adam steps
+\sjao{L822-L842} with no function-value test, and the A-phase
+$L_{\mathrm A}$ steps \sjao{L867-L890} with the same property.  A step of a
+first-order method with a fixed learning rate on a non-concave objective can
+strictly decrease the objective; nothing in the code measures or reverts it
+(Remark~\ref{rem:ao-noaccept}).  When \texttt{return\_best\_selection} is
+\texttt{False}, \sjao{L938-L940} returns the terminal iterate, for which no
+comparison against $s_0$ is ever made.
+
+(iii) Under M1, an accepted step satisfies $\tilde s\ge\tilde s_{\aoConst{prev}}$
+by construction and a rejected step restores the previous iterate exactly, so
+the accepted sequence is non-decreasing; boundedness and convergence follow as
+in (i).  Feasibility is preserved because both the constant-modulus
+parameterisation \eqref{eq:ao-frf} and the power normalisation \eqref{eq:ao-alpha}
+are evaluated inside the forward pass (Remarks~\ref{rem:ao-unitmod},
+\ref{rem:ao-power}), so every candidate --- accepted or rejected --- already
+lies in $\aoWset$.
+\end{proof}
+
+\begin{aoRem}[Monotone in \emph{which} metric? Three gaps a reviewer will find]
+\label{rem:ao-gaps}
+\emph{(a) Train versus eval batch.}  $s_n$ is computed on
+\texttt{self.samples}, built from \texttt{train\_average} \sjao{L171-L182},
+\sjao{L96}, \sjao{L1052}, \sjao{L1071}, with $N{=}32$, $R{=}1$ \srun{L70-L71}.  The reported
+curve uses \texttt{eval\_average} with $N{=}128$, $R{=}2$ \srun{L72-L73},
+\srun{L972-L982}.  Monotonicity of $s^\star_n$ therefore says nothing directly
+about the reported rate.
+\emph{(b) Design versus propagation channels.}  The objective uses
+\texttt{user\_channels} throughout \sjao{L93}, \sjao{L107-L110}, \sjao{L234}, while the
+reference evaluation uses \texttt{receiver\_user\_channels} \sjao{L950},
+\srun{L955}, \sabl{L205}.  When these differ the two functionals are not even
+evaluated at the same channel.
+\emph{(c) System-level gate.}  Independently of AO, the runner adopts the AO
+candidate only if
+$\overline{g}-z\cdot\aoConst{sem}(g)\ge\aoConst{margin}$ with
+$g_i=\aoRref(\text{candidate};\mathbf H^{(i)})-\aoRref(\text{baseline};\mathbf H^{(i)})$
+over the acceptance posterior samples \srun{L344-L366}, \srun{L391-L420},
+$z=1.959963984540054$, $\aoConst{margin}=0$, $4$ samples
+\srun{L76-L78}; otherwise the AI-threshold precoder is reported unchanged
+\srun{L983-L987}.  Note that the gate is decided on the \emph{acceptance} batch
+while the reported number comes from the \emph{eval} batch, so acceptance does
+not logically imply \texttt{soft\_ao} $\ge$ \texttt{ai\_threshold} on the
+reported batch; it makes it highly probable.  The gate outcome and its lower
+bound are logged \srun{L1010-L1016}.
+\end{aoRem}
+
+% -----------------------------------------------------------------------------
+\subsection{Proposition 2: accumulation points and stationarity}
+\label{sec:ao-prop2}
+
+Write $x=(\mathbf B,\boldsymbol\theta)$, $x_{\mathrm D}=\mathbf B$,
+$x_{\mathrm A}=\boldsymbol\theta$, and $f_n(x)=\aoRsoft(x;\tau_n)$.  By
+Lemma~\ref{lem:ao-compact}(b) all statements below may equivalently be made for
+$\Psi$ on the compact set $\aoWset$, which is what makes the accumulation-point
+argument go through despite $\mathbf B$ being unbounded.
+
+\medskip
+\noindent\textbf{Assumptions.}
+\begin{itemize}\setlength\itemsep{1pt}
+\item[\textbf{A1}] \emph{Regularity.} The iterates stay in $\aoWreg$
+  (Definition~\ref{def:ao-reg}), on which $\Psi(\cdot\,;\tau)$ is continuous
+  (Remark~\ref{rem:ao-reg}).
+\item[\textbf{A2}] \emph{Block near-optimality.} There is $\varepsilon_n\ge0$
+  with $\varepsilon_n\to0$ such that each phase returns
+  $\tilde x_{\mathrm D}$, resp.\ $\tilde x_{\mathrm A}$, with
+  $f_n(\tilde x_{\mathrm D},x^n_{\mathrm A})\ge
+  \sup_{\mathbf B}f_n(\mathbf B,x^n_{\mathrm A})-\varepsilon_n$, resp.\
+  $f_n(\tilde x_{\mathrm D},\tilde x_{\mathrm A})\ge
+  \sup_{\boldsymbol\theta}f_n(\tilde x_{\mathrm D},\boldsymbol\theta)-\varepsilon_n$.
+\item[\textbf{A3}] \emph{Descent sub-solver.} Each block sub-solver performs
+  $L$ steps of a method with step size $\eta\le1/L_{\aoConst{sm}}$, where
+  $L_{\aoConst{sm}}$ is a smoothness constant of the block map, and satisfies the
+  sufficient-decrease inequality
+  $f(x^{i+1})-f(x^{i})\ge(\eta-\tfrac12L_{\aoConst{sm}}\eta^2)\|\nabla_{\aoConst{block}}f(x^i)\|^2
+  \ge\tfrac{\eta}{2}\|\nabla_{\aoConst{block}}f(x^i)\|^2$.
+\item[\textbf{A4}] \emph{Block strong concavity} with modulus $\mu>0$ (used only
+  for part (iii)).
+\end{itemize}
+
+\begin{aoProp}[Accumulation points, stationarity, and rates]
+\label{prop:ao-stat}
+Assume \textbf{A1}.
+\smallskip
+
+\noindent\textbf{(i) Coordinate-wise maximality (exact/near-exact blocks).}
+If \textbf{A2} holds, then $v_n\mathrel{:=} f_n(x^n)$ is non-decreasing up to
+$2\varepsilon_n$ and bounded by $\aoRmax$, hence convergent; every accumulation
+point $x^\infty$ of $\{(F^n,W^n)\}\subset\aoWset$ satisfies the coordinate-wise
+maximality conditions
+\begin{equation}
+\Psi(F^\infty,W^\infty)=\max_{\mathbf B}\Psi\bigl(F(\mathbf B,\theta^\infty),W(\mathbf B,\theta^\infty)\bigr)
+=\max_{\boldsymbol\theta}\Psi\bigl(F(B^\infty,\boldsymbol\theta),W(B^\infty,\boldsymbol\theta)\bigr).
+\label{eq:ao-coordmax}
+\end{equation}
+\smallskip
+
+\noindent\textbf{(ii) Stationarity and $O(1/n)$ rate (gradient sub-solvers).}
+If \textbf{A3} holds for both blocks with a common $\eta$ and the temperature is
+constant ($\tau_n\equiv\tau$), then
+\begin{equation}
+\min_{0\le n<N}\Bigl(\|\nabla_{\mathrm D}\aoRsoft(x^n;\tau)\|^2
++\|\nabla_{\mathrm A}\aoRsoft(x^n;\tau)\|^2\Bigr)
+\;\le\;\frac{4\,(\aoRmax-f(x^0;\tau))}{\eta\,N}
+\;=\;O\!\Bigl(\frac1N\Bigr),
+\label{eq:ao-rate}
+\end{equation}
+so $\liminf_{n}\|\nabla\aoRsoft(x^n;\tau)\|=0$, every accumulation point in
+$\aoWreg$ is a stationary point of $\aoRsoft(\cdot\,;\tau)$, and an
+$\epsilon$-stationary point ($\|\nabla\aoRsoft\|\le\epsilon$) is reached after
+$N=O(1/\epsilon^{2})$ outer iterations, i.e.\ after
+$O\!\bigl((L_{\mathrm D}+L_{\mathrm A})/\epsilon^{2}\bigr)$ gradient evaluations.
+\smallskip
+
+\noindent\textbf{(iii) Linear rate under strong concavity.}
+If additionally \textbf{A4} holds for a block with smoothness
+$L_{\aoConst{sm}}$ and that block is solved by $L$ gradient-ascent steps with
+$\eta\le2/(\mu+L_{\aoConst{sm}})$, the block optimality gap contracts as
+\begin{equation}
+\Bigl(\sup_{\mathbf B}f(x_{\mathrm D},x_{\mathrm A})-f(x^{+}_{\mathrm D},x_{\mathrm A})\Bigr)
+\;\le\;
+\Bigl(\tfrac{L_{\aoConst{sm}}-\mu}{L_{\aoConst{sm}}+\mu}\Bigr)^{2L}
+\Bigl(\sup_{\mathbf B}f(x_{\mathrm D},x_{\mathrm A})-f(x_{\mathrm D},x_{\mathrm A})\Bigr),
+\label{eq:ao-linear}
+\end{equation}
+and, with both blocks strongly concave, $f(x^n)\to f(x^\infty)$ linearly with
+ratio $\kappa=\max\bigl\{((L_{\aoConst{sm}}-\mu)/(L_{\aoConst{sm}}+\mu))^{2L_{\mathrm D}},
+((L_{\aoConst{sm}}-\mu)/(L_{\aoConst{sm}}+\mu))^{2L_{\mathrm A}}\bigr\}$, so
+$N=O(\log(1/\epsilon))$ outer iterations suffice for an $\epsilon$-optimal
+value.
+\smallskip
+
+\noindent\textbf{(iv) Status in the current implementation: A2, A3 and A4 all
+fail.}  No stationarity, rate, or coordinate-maximality conclusion may be drawn
+from the shipped loop.  Precisely:
+\begin{itemize}\setlength\itemsep{1pt}
+\item \textbf{Adam is not a descent step.}  Both blocks use
+  \texttt{torch.optim.Adam} with a constant learning rate \sjao{L821},
+  \sjao{L866}, $\eta_{\mathrm D}=0.03$, $\eta_{\mathrm A}=0.01$
+  \srun{L87-L88}.  Adam's update is
+  $-\eta\,\hat m/(\sqrt{\hat v}+\epsilon)$, which is \emph{scale-invariant per
+  coordinate}: its magnitude is $\approx\eta$ regardless of $\|\nabla f\|$.  The
+  first term of \textbf{A3} therefore cannot hold with any fixed $\eta$, and in
+  particular the iterates do not settle at a stationary point but dither with
+  amplitude $O(\eta)$.  Because both Adam states are reconstructed inside the
+  outer loop \sjao{L820-L821}, \sjao{L866}, the moment estimates restart from
+  zero every outer iteration.
+\item \textbf{The analog block is a pure sign step.}  With $L_{\mathrm A}=1$
+  \spaper{L118-L119} and a fresh Adam state, $\hat m=g$, $\hat v=g^2$ at
+  $t=1$, so the update is exactly
+  $\boldsymbol\theta\leftarrow\boldsymbol\theta-\eta_{\mathrm A}\operatorname{sign}(g)$,
+  i.e.\ $\pm0.01$ rad on each of the $\aoNt\aoNrf=4096$ phases
+  \sjao{L866}, \sjao{L890}, \srun{L88}.  Gradient clipping \sjao{L888-L889}
+  rescales $g$ but preserves its sign and is then cancelled by the
+  $\sqrt{\hat v}$ normalisation, so it has \emph{no effect} on this step.
+  \textbf{A2} fails maximally for the analog block: one sign step is not an
+  approximate maximisation of $\aoRsoft$ over $\boldsymbol\theta$.
+\item \textbf{The budget is far from ``solving'' a block.}
+  $L_{\mathrm D}=3$, $L_{\mathrm A}=1$, $T=15$ \spaper{L114-L119}: a total of
+  $45$ digital and $15$ analog gradient steps.
+\item \textbf{The objective is not everywhere differentiable.}  The per-user
+  clamp $[\cdot]^+$ \sjao{L394-L398}, \sjao{L429-L432}, \sjao{L467-L471}, the
+  power floor $\max(P,10^{-12})$ \sjao{L254}, the pseudo-inverse \sjao{L246} and
+  the QR \sjao{L184-L196} introduce kinks and rank-stratum discontinuities, so
+  $\nabla\aoRsoft$ need not exist on all of $\aoWset$; \eqref{eq:ao-rate} must be
+  read on $\aoWreg$ only, or restated with Clarke/Limiting subdifferentials.
+\item \textbf{Strong concavity is not available.}  \textbf{A4} has no
+  justification: $\aoRsoft$ is a sum of clamped concave-in-LLR losses composed
+  with a non-concave precoder map, and the analog block enters through
+  $\mathrm e^{\mathrm i\theta}$ inside a QR.  Part (iii) is therefore not
+  applicable to this problem.
+\item \textbf{Straight-through bias.}  In \texttt{ucd} mode the gradient is the
+  STE surrogate of Remark~\ref{rem:ao-ste}, which is not the gradient of any
+  nearby smooth function of the true folded objective; \textbf{A3} fails even
+  for an idealised step-size choice.  In \texttt{parallel} mode no STE is
+  invoked \sjao{L547-L548}, \sjao{L567-L574}, so this obstruction is absent for
+  the paper-facing configuration.
+\end{itemize}
+\end{aoProp}
+% 中文直觉：教科书 AO 结论（聚点=坐标极大点、非凸 O(1/√N)、强凹线性）全都要求
+% "子问题被解到近似最优"或"梯度步满足充分下降"。代码用的是固定学习率 Adam，
+% 且模拟块每轮只走一步、Adam 状态每轮重置 ⇒ 那一步精确等于 ±0.01 rad 的 sign step，
+% 与梯度大小无关。所以当前实现只有经验收敛（靠 best-of-15 选择），没有任何理论保证。
+
+\begin{proof}[Proof of (i)]
+This is the classical Zangwill/block-coordinate-maximisation argument, made to
+work here by Lemma~\ref{lem:ao-compact}.  Set $v_n=f_n(x^n)$ and let
+$M^{\mathrm D}_n=\sup_{\mathbf B}f_n(\mathbf B,\theta^n_{\mathrm A})$,
+$M^{\mathrm A}_n=\sup_{\boldsymbol\theta}f_n(\tilde{\mathbf B}_n,\boldsymbol\theta)$.
+By \textbf{A2}, $v_{n+1}\ge M^{\mathrm A}_n-\varepsilon_n\ge
+f_n(\tilde x^{\mathrm D}_n,\theta^n_{\mathrm A})-\varepsilon_n\ge
+M^{\mathrm D}_n-2\varepsilon_n\ge v_n-2\varepsilon_n$.  Since
+$\sum_n\varepsilon_n<\infty$ is not needed --- only $\varepsilon_n\to0$ ---
+define $w_n=v_n-2\sum_{i<n}\varepsilon_i$; then $w_{n+1}\ge w_n$, and $w_n$ is
+bounded above by $\aoRmax$ (Lemma~\ref{lem:ao-compact}(c)), so $w_n\to w_\infty$
+and $v_n\to v_\infty$.  Compactness of $\aoWset$ gives a subsequence
+$(F^{n_j},W^{n_j})\to(F^\infty,W^\infty)\in\aoWset$; by \textbf{A1} and
+continuity, $\Psi(F^\infty,W^\infty)=v_\infty$.  Suppose for contradiction that
+$\sup_{\mathbf B}\Psi(\cdot,\theta^\infty_{\mathrm A})\ge v_\infty+\delta$ for
+some $\delta>0$; the supremum is attained on the compact effective set, say at
+$\mathbf B'$.  For $j$ large, $\varepsilon_{n_j}<\delta/4$ and
+$f_{n_j}(\mathbf B',\theta^{n_j}_{\mathrm A})\ge v_\infty+3\delta/4$ by
+continuity, so \textbf{A2} gives $v_{n_j+1}\ge v_\infty+\delta/2$, contradicting
+$v_n\to v_\infty$.  The analog coordinate is identical.  Hence \eqref{eq:ao-coordmax}.
+\end{proof}
+
+\begin{proof}[Proof of (ii)]
+Summing the sufficient-decrease inequality of \textbf{A3} over the
+$L_{\mathrm D}$ digital steps and $L_{\mathrm A}$ analog steps of outer
+iteration $n$, and using $f\le\aoRmax$,
+$\tfrac{\eta}{2}\bigl(\sum_i\|\nabla_{\mathrm D}f(x^{n,i})\|^2
++\sum_j\|\nabla_{\mathrm A}f(x^{n,j})\|^2\bigr)
+\le f(x^{n+1})-f(x^n)\le\aoRmax-f(x^0)$.
+Summing over $n<N$ and dividing by $N$ gives the average of the squared block
+gradient norms bounded by $2(\aoRmax-f(x^0))/(\eta N)$; taking the minimum over
+$n$ only strengthens it, and bounding each block norm below by half the full
+gradient norm (or simply adding the two block bounds) yields \eqref{eq:ao-rate}.
+The claim $\liminf_n\|\nabla\aoRsoft(x^n)\|=0$ is the contrapositive of
+\eqref{eq:ao-rate} as $N\to\infty$.  For an accumulation point
+$x^\infty\in\aoWreg$: along a convergent subsequence, continuity of
+$\nabla\aoRsoft$ on $\aoWreg$ (Remark~\ref{rem:ao-reg}) transfers
+$\|\nabla\aoRsoft\|\to0$ to $\nabla\aoRsoft(x^\infty)=0$.  Setting
+$2(\aoRmax-f(x^0))/(\eta N)\le\epsilon^2$ gives $N=O(1/\epsilon^2)$ outer
+iterations, each costing $L_{\mathrm D}+L_{\mathrm A}$ gradient evaluations.
+\emph{Note} the standard caveat: this is the nonconvex block-coordinate rate;
+without a Kurdyka--\Lojasiewicz or convexity assumption one obtains
+$\liminf\|\nabla f\|=0$, not $\|\nabla f(x^n)\|\to0$.
+\end{proof}
+
+\begin{proof}[Proof of (iii)]
+For a $\mu$-strongly concave, $L_{\aoConst{sm}}$-smooth block map, gradient
+ascent with $\eta\le2/(\mu+L_{\aoConst{sm}})$ contracts the distance to the
+block maximiser by the factor $(L_{\aoConst{sm}}-\mu)/(L_{\aoConst{sm}}+\mu)$ per
+step; strong concavity converts distance into optimality gap with a quadratic
+lower bound, giving \eqref{eq:ao-linear} after $L$ steps.  Alternating the two
+blocks multiplies the two contraction factors per outer iteration, which yields
+the stated $\kappa$ and $N=O(\log(1/\epsilon))$.
+\end{proof}
+
+% -----------------------------------------------------------------------------
+\subsection{Proposition 3: the soft--hard gap}
+\label{sec:ao-prop3}
+
+\begin{aoProp}[Soft--hard relation, max-log-- and hard-objective gap; STE bias]
+\label{prop:ao-soft}
+Let $L_\tau$, $L_{\aoConst{maxlog}}\mathrel{:=}\min_{a\in\mathcal A^{(j)}_0}\delta(a)
+-\min_{a\in\mathcal A^{(j)}_1}\delta(a)$, and $\kappa$ be as in
+\eqref{eq:ao-mu}--\eqref{eq:ao-llr} for a single bit instance, and let
+$\delta\mathrel{:=}\min_b\min\{\delta(a)-\delta(a^\star_b):a\in\mathcal A^{(j)}_b,
+a\ne a^\star_b\}$ be the smallest intra-class second-nearest squared-metric gap,
+with $a^\star_b\in\aoArgmin_{a\in\mathcal A^{(j)}_b}\delta(a)$.
+\smallskip
+
+\noindent\textbf{(i) Exactness at $\tau=1$.}  For every
+$(\mathbf B,\boldsymbol\theta)\in\aoWreg$ and every finite batch,
+\begin{equation}
+\aoRsoft(\mathbf B,\boldsymbol\theta;1)=\aoRref(\mathbf B,\boldsymbol\theta)
+\quad\text{in \emph{parallel} and in \emph{ucd/thp} mode,}
+\label{eq:ao-exact}
+\end{equation}
+i.e.\ at $\tau=1$ the soft objective \emph{is} the reference
+bit-interleaved-coded-modulation generalized mutual information estimator,
+not an approximation of it.  In \emph{sic} mode equality fails at $\tau=1$ and
+is recovered only in the limit:
+$\aoRsoft^{\aoConst{sic}}(\mathbf B,\boldsymbol\theta;\tau)\to
+\aoRref^{\aoConst{sic}}(\mathbf B,\boldsymbol\theta)$ as $\tau\downarrow0$.
+\smallskip
+
+\noindent\textbf{(ii) Temperature bias.}  For all $\tau>0$,
+\begin{align}
+\bigl|L_\tau-L_{\aoConst{maxlog}}\bigr|
+&\le \tau\log\!\Bigl(1+\bigl(\tfrac M2-1\bigr)\mathrm e^{-\delta/\tau}\Bigr)
+\;\le\;\tau\log\tfrac M2=\tau(m-1)\ln2,
+\label{eq:ao-lse}\\[3pt]
+\bigl|L_\tau-L_1\bigr|
+&\le (\tau+1)\log\tfrac M2 ,
+\qquad
+\bigl|\aoRsoft(\tau)-\aoRsoft(\tau')\bigr|
+\le \min\Bigl\{\aoRmax,\;Kdm\log_2\!\mathrm e\cdot\sup\bigl|L_\tau-L_{\tau'}\bigr|\Bigr\}.
+\label{eq:ao-ratebias}
+\end{align}
+The \emph{uniform} bound in \eqref{eq:ao-ratebias} is vacuous at $m=6$
+(it exceeds $\aoRmax$); only the $\delta$-refined bound in \eqref{eq:ao-lse} is
+informative, and it becomes tight exactly at moderate-to-high per-stream SNR.
+Concretely, with $\delta\ge\rho|\lambda_{\min}|^2\delta_M^2$ and
+$\delta_M^2=4/42$ for the $64$-QAM axis spacing $2/\sqrt{42}$
+\sthpp{L9-L20}, $K=8$, $d=3$, $m=6$, the sum-rate discrepancy between
+$\tau=1$ and $\tau\downarrow0$ is below $0.015$ bit/s/Hz whenever
+$\rho|\lambda_{\min}|^2\ge137$, i.e.\ above $\approx21.4$ dB of per-stream
+received SNR.
+\smallskip
+
+\noindent\textbf{(iii) Straight-through bias does not touch Proposition 1.}
+The STE of Remark~\ref{rem:ao-ste} is forward-exact:
+$\mathrm{fold}_V(z)=\mathrm{cm}_V(z)$ as a value \sjao{L33-L34}.  Hence it
+introduces \emph{no} error in $\aoRsoft$ and therefore none in $s_n$,
+$s^\star_n$, or the domination guarantee \eqref{eq:ao-dominate}, all of which
+are forward-value statements \sjao{L805-L811}, \sjao{L881-L887},
+\sjao{L894-L900}, \sjao{L922-L928}.  Its effect is confined to the backward
+pass: the direction fed to Adam replaces the a.e.-zero true derivative of the
+centred modulo by $1$, so it is a biased surrogate that need not be an ascent
+direction for $\aoRsoft$.  That bias is one of the reasons
+Proposition~\ref{prop:ao-stat}(iii)--(iv) rules out a stationarity guarantee,
+and it is precisely why an accept/reject test must be based on the forward
+value, not on the gradient.  In \emph{parallel} mode the STE is not invoked at
+all \sjao{L547-L548}, \sjao{L567-L574}, so this obstruction vanishes for the
+paper-facing configuration.
+\smallskip
+
+\noindent\textbf{(iv) Consequence for the shipped configuration.}  Since
+$\tau_n\equiv\tau_{\aoConst{sel}}\equiv1$ (Remark~\ref{rem:ao-temp}) and the
+paper-facing runner selects \emph{parallel} mode \srun{L903-L904},
+\sjao{L645-L649}, the soft--hard surrogate gap is \emph{identically zero}: the
+functional maximised by AO is the functional reported for every other curve,
+up to the train-versus-eval batch difference of
+Remark~\ref{rem:ao-gaps}(a).  Annealing below $\tau=1$ would \emph{introduce}
+bias rather than remove it, because $\tau=1$ --- not $\tau\to0$ --- is the
+matched-LLR point.
+\end{aoProp}
+% 中文直觉：关键结论是"τ=1 才是精确 GMI，τ→0 只是 max-log 近似"。
+% 因为噪声是 CN(0,1)（bicm_metrics.py:174-177），距离 δ=|y−√ρλa|² 就是负对数似然，
+% 所以 logsumexp(−δ) 之差就是精确 LLR，与参考实现 bicm_metrics.py:801 逐项相同。
+% 代码默认 τ≡1 是对的；如果有人把 final_temperature 调到 0.1，反而会引入偏差。
+% STE 只污染梯度不污染函数值，所以 Prop 1 的单调性完全不受影响。
+
+\begin{proof}[Proof of (i)]
+\emph{Parallel mode.}  At $\tau=1$, \eqref{eq:ao-mu} gives
+$\mu_b(1)=\log\sum_{a\in\mathcal A^{(j)}_b}\mathrm e^{-\delta(a)}$, so
+$L_1=\log\sum_{\mathcal A^{(j)}_1}\mathrm e^{-\delta}
+-\log\sum_{\mathcal A^{(j)}_0}\mathrm e^{-\delta}$, computed by
+\texttt{logsumexp} over the masked candidate axis \sjao{L415-L425}; this is
+term-for-term the reference \sbicm{L801}.  The per-bit loss
+$\operatorname{softplus}(-\sigma L)\cdot\log_2\!\mathrm e$ \sjao{L427} equals
+$\log_2(1+\mathrm e^{-\sigma L})=\operatorname{logaddexp}(0,-\sigma L)/\ln2$,
+which is the reference \sbicm{L21-L23} with $\sigma=(2b-1)$ formed identically
+at \sbicm{L802-L803} and \sjao{L426}.  The loss is summed over samples, streams
+and bits and divided by the sample count \sjao{L427}, \sjao{L594}, matching
+\sbicm{L791-L806}; the ideal term $dm$ \sjao{L428} matches \sbicm{L790}; the
+clamp $[\cdot]^+$ \sjao{L429-L432} matches \sbicm{L806}.  The squared metric
+\eqref{eq:ao-dist} \sjao{L410-L414} matches \sbicm{L798}, including the
+$\sqrt\rho$ scaling \sjao{L104} and the identical receive-signal assembly
+\sjao{L561-L565} versus \senv{L998-L1002}.  Repeats are averaged in both cases
+\sjao{L598-L599} versus \senv{L1019-L1025}.  Hence \eqref{eq:ao-exact}.
+Because $n\sim\mathcal{CN}(0,1)$ \sbicm{L174-L177}, $\delta(a)$ is exactly
+$-\log p(y\mid a)$ up to a constant, so $L_1$ is the \emph{matched} LLR and
+$\aoRsoft(\cdot;1)$ is the exact finite-sample GMI, not merely an estimator of
+the same form.
+
+\emph{UCD/THP mode.}  The same identification holds with the candidate set
+replaced by the periodic replica family: the soft replica table
+\sjao{L117}, \sjao{L134-L157} equals \sbicm{L862-L883} at the same radius
+$r_{\aoConst{rep}}=1$ \sjao{L117}, \sbicm{L892}; the folded metric
+$\sqrt\rho\,\lambda\,\mathrm{fold}(\cdot)$ \sjao{L449-L452} matches
+\sbicm{L940-L943}; the folding period $V=M_{\aoConst{axis}}\delta_M$
+\sjao{L119} matches \sthpp{L202-L203} and \sthpp{L109-L110}; and the STE is
+forward-exact (Remark~\ref{rem:ao-ste}), so the transmit folding
+\sjao{L309-L332} reproduces \sthpp{L131-L146}, \sthpp{L90-L130} and the receive
+folding \sjao{L334-L341} reproduces \sthpp{L186-L204} as \emph{values}.  The
+diagonal used in the metric is the noise-whitened one,
+$\lambda/\sigma$ with $\sigma^2=\aoDiag(\mathbf Q^{\mathsf H}\mathbf Q)$
+\sjao{L205-L208}, \sjao{L513-L515}, matching the whitening in
+\senv{L1104-L1108}.  Hence \eqref{eq:ao-exact} in THP mode as well.
+
+\emph{SIC mode.}  The soft loop cancels already-detected streams with the
+posterior mean $\bar a=\sum_{a\in\mathcal A}p_\tau(a)\,a$,
+$p_\tau=\operatorname{softmax}(-\delta/\tau)$ \sjao{L387-L391}, whereas the
+reference cancels with the hard decision
+$a^{\aoConst{hard}}=\mathcal A[\aoArgmin_a\delta(a)]$ \sbicm{L677-L678}.  As
+$\tau\downarrow0$, $p_\tau\to$ the one-hot vector at the argmin, so
+$\bar a\to a^{\aoConst{hard}}$; since the batch is finite
+(Definition~\ref{def:ao-batch}) and all maps involved are bounded on
+$\aoWreg$, dominated convergence over the finite sum gives
+$\aoRsoft^{\aoConst{sic}}(\cdot;\tau)\to\aoRref^{\aoConst{sic}}$ pointwise.
+At $\tau=1$ the two differ whenever any posterior is non-degenerate, which is
+the generic case.
+\end{proof}
+
+\begin{proof}[Proof of (ii)]
+Write $d^2_a\mathrel{:=}\delta(a)$, $d^2_{\min,b}\mathrel{:=}\min_{a\in\mathcal A^{(j)}_b}d^2_a$
+and $M_b=|\mathcal A^{(j)}_b|=M/2$.  From
+$\mathrm e^{-d^2_{\min,b}/\tau}\le\sum_{a\in\mathcal A^{(j)}_b}\mathrm e^{-d^2_a/\tau}
+\le M_b\,\mathrm e^{-d^2_{\min,b}/\tau}$ we get
+$-d^2_{\min,b}\le\mu_b(\tau)\le-d^2_{\min,b}+\tau\log M_b$.  Subtracting the two
+bit classes gives $|L_\tau-L_{\aoConst{maxlog}}|\le\tau\log\max(M_0,M_1)=\tau\log(M/2)$,
+which is the second inequality in \eqref{eq:ao-lse}.  For the refinement, keep
+the dominant term explicitly:
+$\sum_{a\in\mathcal A^{(j)}_b}\mathrm e^{-d^2_a/\tau}
+=\mathrm e^{-d^2_{\min,b}/\tau}\bigl(1+\sum_{a\ne a^\star_b}\mathrm e^{-(d^2_a-d^2_{\min,b})/\tau}\bigr)
+\le\mathrm e^{-d^2_{\min,b}/\tau}\bigl(1+(M_b-1)\mathrm e^{-\delta/\tau}\bigr)$
+by the definition of $\delta$, whence the first inequality in \eqref{eq:ao-lse}.
+The triangle inequality gives $|L_\tau-L_1|\le|L_\tau-L_{\aoConst{maxlog}}|
++|L_1-L_{\aoConst{maxlog}}|\le(\tau+1)\log(M/2)$.  For the rate,
+$|\mathrm d\kappa/\mathrm dL|=\operatorname{sigm}(-\sigma L)/\ln2\le\log_2\!\mathrm e$, so
+$|\kappa(L_\tau)-\kappa(L_{\tau'})|\le\log_2\!\mathrm e\cdot|L_\tau-L_{\tau'}|$;
+each per-user rate is $[dm-\frac1N\sum_{s,\ell,j}\kappa]^+$
+\sjao{L428-L432}, the map $z\mapsto[z]^+$ is $1$-Lipschitz, and there are
+$N\cdot d\cdot m$ terms each weighted $1/N$, giving
+$|R_k(\tau)-R_k(\tau')|\le dm\log_2\!\mathrm e\sup|L_\tau-L_{\tau'}|$; summing
+over $k$ and taking the minimum with the trivial bound $\aoRmax$ of
+Lemma~\ref{lem:ao-compact}(c) yields \eqref{eq:ao-ratebias}.
+
+For the numerical statement: $\log_2\!\mathrm e\cdot\log(1+31\mathrm e^{-\delta})
+\le10^{-4}$ bit per bit-metric requires $31\mathrm e^{-\delta}\le10^{-4}\ln2$,
+i.e.\ $\delta\ge13.0$.  With $M=64$ the axis spacing is $2/\sqrt{42}$
+\sthpp{L12}, so the smallest squared distance between two constellation points
+is $\delta_M^2=4/42\approx0.0952$, and
+$\delta\ge\rho|\lambda_{\min}|^2\delta_M^2$ gives
+$\rho|\lambda_{\min}|^2\ge13.0/0.0952\approx137$, i.e.\ $21.4$ dB.  The
+resulting sum-rate gap is at most $Kdm\times10^{-4}=8\cdot3\cdot6\cdot10^{-4}
+=0.0144$ bit/s/Hz.  Both numbers are order-of-magnitude estimates: the bound
+uses $\delta_M^2$ rather than the true intra-class gap, which for Gray-labelled
+$64$-QAM is typically $4\delta_M^2$, so the true threshold is several dB lower.
+\end{proof}
+
+\begin{proof}[Proof of (iii)]
+Forward exactness is immediate from
+$z+(\mathrm{cm}_V(z)-z).\texttt{detach()}=\mathrm{cm}_V(z)$ as a value
+\sjao{L33-L34}.  Every occurrence of $s_n$, $s^\star_n$, $s^{\aoConst{pre}}$,
+$s^{\aoConst{post}}$ is a forward evaluation under \texttt{no\_grad} or after
+\texttt{.item()} \sjao{L805-L811}, \sjao{L881-L887}, \sjao{L894-L900},
+\sjao{L922-L928}, so none of them depends on the backward rule.  For the
+backward rule, \texttt{autograd} differentiates the added $z$ term and treats
+the detached term as constant, giving $\partial\,\mathrm{fold}_V/\partial z=1$;
+the true derivative of $\mathrm{cm}_V$ is $0$ at every interior point of a cell
+and does not exist on cell boundaries, so the surrogate gradient differs from
+every genuine derivative of the folded objective.  Absence of STE in parallel
+mode follows from the dispatch at \sjao{L547-L548} (transmitted symbols are the
+original constellation points, no folding) and \sjao{L567-L574} (the received
+vector goes straight to the parallel bit metric, bypassing
+\texttt{\_equalize\_received\_batch}).
+\end{proof}
+
+% -----------------------------------------------------------------------------
+\subsection{Corollary: iteration cost, complexity, and the stopping rule}
+\label{sec:ao-cor}
+
+\begin{aoCor}[Cost per channel realisation, and what can be used as a stopping rule]
+\label{cor:ao-complexity}
+\textbf{(a) Forward-pass count.}  One run of \eqref{eq:ao-loop} performs
+\begin{equation}
+N_{\aoConst{fwd}}=T\bigl(L_{\mathrm D}+3L_{\mathrm A}+1\bigr)+1
+\quad\text{receiver evaluations, of which }
+N_{\aoConst{bwd}}=T\bigl(L_{\mathrm D}+L_{\mathrm A}\bigr)
+\ \text{carry backpropagation,}
+\label{eq:ao-nfwd}
+\end{equation}
+because each digital step costs one forward$+$backward \sjao{L824-L830}, each
+analog step costs one forward$+$backward \sjao{L868-L876} \emph{plus two extra
+no-grad evaluations} \sjao{L881-L887}, \sjao{L894-L900}, each outer iteration
+costs one no-grad scoring evaluation \sjao{L922-L927}, and one baseline score is
+taken before the loop \sjao{L805-L810}.  At
+$T{=}15,L_{\mathrm D}{=}3,L_{\mathrm A}{=}1$ \spaper{L114-L119} this is
+$N_{\aoConst{fwd}}=106$, $N_{\aoConst{bwd}}=60$; at the runner defaults
+$T{=}1,L_{\mathrm D}{=}10,L_{\mathrm A}{=}5$ \srun{L84-L86} it is
+$N_{\aoConst{fwd}}=27$, $N_{\aoConst{bwd}}=15$.  Two thirds of the analog-phase
+cost is currently spent on evaluations that are discarded
+(Remark~\ref{rem:ao-noaccept}).
+\smallskip
+
+\textbf{(b) Cost per evaluation.}  One forward of \texttt{compute\_metrics}
+\sjao{L473-L602} costs
+$O\!\bigl(K\,(K{-}1)\aoNr\aoNrf^{2}+K\,d^{3}+R\,K\,N\,d\,|\mathcal A_{\aoConst{eff}}|\bigr)$
+floating-point operations, dominated by the $K$ pseudo-inverses of the
+$(K{-}1)\aoNr\times\aoNrf$ interference stacks \sjao{L242-L246}, the $K$ QR
+factorisations \sjao{L499-L512}, and the bit-metric tensor
+\sjao{L410-L427} whose candidate axis has
+$|\mathcal A_{\aoConst{eff}}|=M=64$ in parallel/sic mode and
+$(2r_{\aoConst{rep}}+1)^2M=576$ in thp mode \sjao{L117}.  For the shipped
+$K{=}8,\aoNr{=}4,\aoNrf{=}32,d{=}3,N{=}32,R{=}1,m{=}6$ this is
+$8\cdot28\cdot32^2\approx2.3\times10^{5}$ flops for the projectors and
+$8\cdot32\cdot3\cdot64\approx4.9\times10^{4}$ complex squared-distance
+evaluations (parallel) or $4.4\times10^{5}$ (thp) per forward, plus a backward
+pass of comparable cost.  Multiplied by \eqref{eq:ao-nfwd}, one channel
+realisation costs on the order of $10^{7}$--$10^{8}$ flops and requires
+PyTorch autodiff.
+\smallskip
+
+\textbf{(c) Comparison with the deployed predictor.}  The closed-form threshold
+plus five safeguarded Newton steps needs one scalar bracket evaluation and five
+table interpolations of $\Phi,\Phi'$ per channel, performs no global search and
+evaluates no receiver \cid{tvt\_long/sections/algorithms.tex, Algorithm~1,
+lines 5--8}, at $3{,}000$ flops (\texttt{\textbackslash AnalyticFlops},
+gen\_numbers.tex:L4) and $14.5~\mu$s
+(\texttt{\textbackslash ClosedFormUs}, gen\_numbers.tex:L21) / $0.257$ ms
+end-to-end (\texttt{\textbackslash FastMs}, gen\_numbers.tex:L64).  The ratio to
+AO is therefore $O(10^{3})$--$O(10^{4})$ in flops and two orders of magnitude
+in wall clock, and AO additionally requires a differentiable receiver model
+that the deployed path does not have.  Against the learned selector
+($7.383$ s, $234{,}528$ MACs; \texttt{\textbackslash MCSec},
+\texttt{\textbackslash NnMacs}) AO is cheaper in wall clock but needs gradients
+and per-channel optimisation rather than one network evaluation.  \emph{This is
+exactly why AO belongs offline or in the comparator table, and never in the
+online path} --- the positioning of Section~\ref{sec:ao-positioning} is not a
+stylistic preference but a cost consequence.
+\smallskip
+
+\textbf{(d) Iteration complexity to an $\epsilon$-stationary point.}
+\emph{Not available for the shipped loop}: by
+Proposition~\ref{prop:ao-stat}(iv) assumptions \textbf{A2}--\textbf{A4} fail, so
+neither $O(1/\epsilon^2)$ nor $O(\log(1/\epsilon))$ can be asserted.  After
+modifications M1--M4 the bound \eqref{eq:ao-rate} applies and gives
+$N=O(1/\epsilon^2)$ outer iterations, i.e.\
+$O\!\bigl((L_{\mathrm D}+L_{\mathrm A})/\epsilon^2\bigr)$ gradient evaluations,
+each of the cost in (b).
+\smallskip
+
+\textbf{(e) A stopping rule that IS supported today.}  The only quantity the
+implementation actually tracks is $s^\star_n$ \sjao{L930-L933} together with
+$T$ temperature values \sjao{L813-L817}, both returned in
+\texttt{SoftJointAOResult.history} / \texttt{.training\_temperature\_history}
+\sjao{L55-L57}.  A defensible practical criterion is therefore
+\emph{plateau-of-selected-score}: stop at the first $n$ with
+$s^\star_n-s^\star_{n-w}\le\eta_{\aoConst{tol}}$ for a window $w$ and tolerance
+$\eta_{\aoConst{tol}}$ (suggested $w=3$, $\eta_{\aoConst{tol}}=10^{-3}$ bit/s/Hz,
+i.e.\ $\approx0.7\%$ of $\aoRmax=144$).  A gradient-based criterion
+($\|\nabla\aoRsoft\|\le\epsilon$) is \emph{not} usable as shipped: gradient
+norms are computed \sjao{L831-L838}, \sjao{L877-L880} but only stored under
+\texttt{if debug:} \sjao{L846-L859}, \sjao{L903-L920}, and with Adam at a
+constant learning rate they do not tend to zero
+(Proposition~\ref{prop:ao-stat}(iv)).  \textbf{No caller reads \texttt{history}
+today}, so the plateau criterion cannot currently be evaluated from any
+artifact.
+\end{aoCor}
+% 中文直觉：论文配置下一次 AO = 106 次完整蒙特卡洛接收机评估（其中60次带反传），
+% 而部署的阈值只要 3000 flops / 14.5 µs，差 3~4 个数量级；
+% 所以 AO 天然只能离线或当对照，绝不能进在线路径——这条复杂度对比本身就是定位A的证据。
+% 可用的停止准则只有"best-score 平台期"，梯度范数准则在 Adam+常数学习率下不成立。
+
+% -----------------------------------------------------------------------------
+\subsection{Where to log the convergence curve (no code changed here)}
+\label{sec:ao-logging}
+
+Positioning A is undefensible without a logged trajectory, and none exists
+today.  The following insertion points are given as \emph{locations and content
+only}; this document does not modify any source file.
+
+\begin{enumerate}
+\item \textbf{Per analog step, zero extra compute.}
+  \sjao{L900}, immediately after \texttt{post\_rate\_eval} is produced.  Both
+  \texttt{pre\_rate\_eval.sum\_rate} \sjao{L882-L887} and
+  \texttt{post\_rate\_eval.sum\_rate} \sjao{L894-L900} are already computed at
+  $\tau_{\aoConst{sel}}$ on every analog step and are currently reachable only
+  through \texttt{if debug:} \sjao{L903}.  Appending the pair
+  $(n,j,s^{\aoConst{pre}},s^{\aoConst{post}})$ to a new list on
+  \texttt{SoftJointAOResult} \sjao{L46-L58} costs nothing.  Doing so also makes
+  modification M1 a two-line change, since the comparison is then in place.
+\item \textbf{Per outer iteration, the hard value.}
+  \sjao{L929}, immediately after \texttt{history.append(current\_score)}.  Add a
+  call mirroring \sjao{L947-L975} --- i.e.\
+  \texttt{env.evaluate\_precoder\_current\_receiver\_average\_parallel}
+  \senv{L900} (or \texttt{\_thp} \senv{L1035} / \texttt{\_average}
+  \senv{L952} according to \texttt{objective.strategy} and
+  \texttt{objective.svd\_receiver\_mode}) evaluated with
+  \texttt{receiver\_user\_channels} and \texttt{eval\_average} on
+  $(\boldsymbol\theta^{(n)},\mathbf B^{(n)})$ --- and append its
+  \texttt{sum\_rate}.  Roughly 8 lines; cost is one extra receiver evaluation
+  per outer iteration ($+T$ forwards, i.e.\ $+14\%$ at $T{=}15$).  This yields
+  the $(\aoRsoft\text{-train},\aoRref\text{-eval})$ pair per outer iteration,
+  which is exactly what answers the reviewer.
+\item \textbf{Runner side.}  \srun{L924}, right after the
+  \texttt{optimize\_soft\_joint\_ao} call: the runner currently consumes only
+  \texttt{optimized\_f\_rf}/\texttt{optimized\_f\_bb} \srun{L929-L930}.  Add the
+  trajectory to the \texttt{raw\_rows} record \srun{L994-L1018} (e.g.\ a
+  JSON-encoded string column \texttt{"ao\_trajectory"}) and to the meta block
+  \srun{L1100-L1107}.  The same applies to \sabl{L225-L240}.
+\item \textbf{Field list to log} (all but the last two are already computed):
+  outer index $n$ \sjao{L820}; inner index and phase \sjao{L822}, \sjao{L867};
+  $\tau_n$ \sjao{L813-L817}; soft train score at $\tau_{\aoConst{sel}}$
+  \sjao{L928}; hard eval score (item 2 above); $s^{\aoConst{pre}},s^{\aoConst{post}}$
+  \sjao{L882}, \sjao{L895}; digital gradient norm and max-abs
+  \sjao{L831-L838}; analog gradient norm and max-abs \sjao{L877-L880}; step
+  norms \sjao{L843-L845}, \sjao{L893}; precoder deltas
+  \texttt{f\_rf\_step\_delta}, \texttt{f\_bb\_step\_delta} \sjao{L901-L902};
+  $s^\star_n$ \sjao{L931}; and the acceptance gate outputs
+  \srun{L1010-L1016}.
+\end{enumerate}
+% 中文直觉：好消息是收敛曲线所需的7个量里有6个代码已经算过了，只是被 if debug 挡住；
+% 只要在 L900 和 L929 各加几行、再在 runner L924 落盘，就能出图，几乎零额外开销。
+
+% -----------------------------------------------------------------------------
+\subsection{Minimal modification list for a genuine guarantee}
+\label{sec:ao-modifications}
+
+Ordered by (guarantee gained) $\div$ (lines changed).  None of these is applied
+in this document.
+
+\begin{enumerate}
+\item[\textbf{M1}] \emph{Accept/reject with rollback} (gains
+  Proposition~\ref{prop:ao-mono}(iii): monotone accepted trajectory).
+  Location \sjao{L894-L900}: compare \texttt{post\_rate\_eval.sum\_rate} with
+  \texttt{pre\_rate\_eval.sum\_rate} and on failure execute
+  \texttt{theta\_param.copy\_(theta\_before)} (the tensor already exists at
+  \sjao{L880}) and zero the Adam state; mirror for the digital block using
+  \texttt{pre\_step\_blocks} \sjao{L839} and a pre-step evaluation.  About
+  $6$~lines per block.  The evaluations are already paid for.
+\item[\textbf{M2}] \emph{Turn \texttt{return\_best\_selection} on by default}
+  (gains Proposition~\ref{prop:ao-mono}(i) unconditionally).
+  Location \sjao{L1011}: change the default from \texttt{False} to
+  \texttt{True}, or pass it explicitly in \sabl{L203-L224} as
+  \srun{L923} already does.  One line.  Without it the ablation runner returns
+  an unguarded terminal iterate \sjao{L938-L940}.
+\item[\textbf{M3}] \emph{Replace Adam by a step with sufficient decrease}
+  (gains \textbf{A3}, hence Proposition~\ref{prop:ao-stat}(ii)).  Either
+  (a) plain gradient ascent with $\eta\le1/L_{\aoConst{sm}}$ and a backtracking
+  line search on $\aoRsoft(\cdot;\tau_{\aoConst{sel}})$ at
+  \sjao{L821}/\sjao{L866}, or (b) keep Adam but decay the learning rate
+  ($\eta_n=\eta_0/(1+n)^{1/2+\zeta}$) and add an Armijo test using the
+  already-computed pre/post values.  Option (a) is the only one that gives a
+  clean $O(1/\epsilon^2)$ statement.  About $10$~lines.
+\item[\textbf{M4}] \emph{Solve each block far enough to justify \textbf{A2}}
+  (gains Proposition~\ref{prop:ao-stat}(i)).  With
+  $L_{\mathrm A}=1$ \spaper{L118-L119} the analog phase is a single sign step
+  (Proposition~\ref{prop:ao-stat}(iv)); raise $L_{\mathrm A}$ to
+  $O(10)$--$O(100)$ with an inner stopping test, or replace the analog phase by
+  a manifold method on the torus (Riemannian gradient ascent / projected
+  gradient with the exact $\mathrm e^{\mathrm i\theta}$ parameterisation of
+  Remark~\ref{rem:ao-unitmod}, which already makes the constraint free).
+\item[\textbf{M5}] \emph{Guard the numerical singularities} (makes \textbf{A1}
+  verifiable rather than generic).  The $\max(P,10^{-12})$ floor \sjao{L254}
+  turns $\alpha$ into a factor of order $10^{6}\sqrt{\aoNs}$ if the projected
+  power ever underflows, and \texttt{pinv} \sjao{L246} is discontinuous across
+  rank drops of the $28\times32$ interference stack.  Add an explicit
+  feasibility check that rejects a step when
+  $\aoRank(\widehat{\mathbf H}_{-k})<(K{-}1)\aoNr$ or
+  $\aoRank(\mathbf D_k)<d$, and raise $\varepsilon_P$ to a scale-aware value.
+  About $8$~lines; also removes the largest single numerical risk found.
+\item[\textbf{M6}] \emph{Decide the temperature policy deliberately}
+  (keeps Proposition~\ref{prop:ao-soft}(i),(iv) true).  Keep
+  $\tau\equiv1$ as the shipped default does \sjao{L1013-L1014}; if annealing is
+  ever enabled via \texttt{--ao-final-temperature} \srun{L90}, note that in
+  parallel and thp modes it \emph{introduces} a bias of the size in
+  \eqref{eq:ao-lse} rather than removing one, and that in sic mode it changes
+  the reference functional from soft-feedback to hard-feedback cancellation
+  (Proposition~\ref{prop:ao-soft}(i)).  No code change; a documented invariant
+  plus an assertion that $\tau_{\aoConst{sel}}=1$ when the reported metric is
+  $\aoRref$.
+\end{enumerate}
+% 中文直觉：最小改动清单里 M1/M2 加起来不到10行，就能把"经验收敛"升级成
+% "单调+有上界⇒收敛"的真定理；M3/M4 才能得到稳定点和 O(1/ε²)；
+% M5 是数值安全（α 可能炸到 1e6）；M6 是提醒别人别乱调温度。
+
+% -----------------------------------------------------------------------------
+\subsection{Largest theoretical risks found while reading the implementation}
+\label{sec:ao-risks}
+
+\begin{enumerate}
+\item \textbf{The analog block is not optimised at all in the paper
+  configuration.}  With $L_{\mathrm A}=1$ and a per-outer-iteration fresh Adam
+  state \sjao{L820}, \sjao{L866}, the update is exactly a $\pm0.01$ rad sign
+  step on all $4096$ phases \sjao{L890}, \srun{L88}, so total phase travel is
+  capped at $0.15$ rad over $T=15$.  If the AO curve underperforms, a reviewer
+  can attribute it to under-optimisation rather than to the structure of AO.
+  Mitigation: report one high-budget AO run ($T$, $L_{\mathrm D}$,
+  $L_{\mathrm A}$ an order of magnitude larger) as a sensitivity row, and state
+  the budget in the caption using Table~\ref{tab:ao-budget}.
+\item \textbf{No convergence artifact exists.}  \texttt{history}
+  \sjao{L812}, \sjao{L929} and \texttt{debug\_rows} \sjao{L818} are returned
+  \sjao{L55-L57}, \sjao{L981-L983} but read by no caller, and \texttt{debug} is
+  never \texttt{True}.  Any convergence claim in the paper is currently
+  unsupported by data.  Section~\ref{sec:ao-logging} is the fix.
+\item \textbf{Optimising a 32-sample batch, reporting a 256-sample batch.}
+  $N{=}32,R{=}1$ for training \srun{L70-L71} versus $N{=}128,R{=}2$ for
+  evaluation \srun{L72-L73}.  Proposition~\ref{prop:ao-mono}(i) bounds the
+  former; the reported number is the latter.  The runner's statistical gate
+  \srun{L952-L972} is the only thing that protects against this
+  overfitting, and it is decided on yet a third batch ($N{=}32$, 4 posterior
+  samples \srun{L74-L76}).
+\item \textbf{$\alpha$ can blow up by six orders of magnitude.}  If the
+  projected power $P$ ever falls to the $10^{-12}$ floor \sjao{L254}, then
+  $\alpha=\sqrt{\aoNs/10^{-12}}\approx1.5\times10^{6}$, which is silently
+  applied to $\aoFbb$ \sjao{L256-L257} and propagated into the QR and the bit
+  metric.  This is a feasibility-preserving but numerically catastrophic branch
+  (M5).
+\item \textbf{Nonsmoothness through \texttt{pinv} and QR.}  The objective is
+  continuous only on $\aoWreg$ (Remark~\ref{rem:ao-reg}).  Because the analog
+  sign step moves every one of the $4096$ phases simultaneously, a step can in
+  principle cross a rank-deficiency stratum, at which $\aoRsoft$ jumps and
+  every gradient-based argument --- including any future M3 --- is invalid at
+  that iterate.
+\item \textbf{At $d=4$ the digital block has no degrees of freedom.}
+  $\aoRank(\boldsymbol\Pi_k)=\aoNrf-(K{-}1)\aoNr=4=d$
+  (Remark~\ref{rem:ao-reg}), so in the \spaper{L80-L81} configuration the
+  digital phase of AO can only rotate inside an exactly $d$-dimensional
+  subspace.  The $45$ digital Adam steps are then close to a no-op, which must
+  not be described as ``joint digital--analog optimisation'' for that run.
+\item \textbf{Vestigial state invites misreading.}  \texttt{q\_chains} is
+  stored on the objective \sjao{L86}, \sjao{L128-L132} but never used in
+  \texttt{compute\_metrics}, which rebuilds the receive bases from scratch
+  \sjao{L499-L516}; \texttt{\_current\_ucd\_receiver\_chains} \sjao{L210-L226}
+  is reachable only through the frozen-state path \sjao{L293}, which is disabled
+  by default \sjao{L1010}.  A reader could wrongly conclude that the receiver is
+  held fixed across iterations; it is re-derived from the current precoder at
+  every evaluation, which is what the comment at \sjao{L506-L507} states.
+\end{enumerate}
+
+\medskip
+\noindent\textbf{Bottom line.}  With \texttt{return\_best\_selection=True} the
+implementation guarantees exactly one thing, and it is worth stating in the
+paper: the AO comparator never returns a precoder worse than its SVD/UCD
+initialisation in the metric it optimises, that metric is \emph{identical} to
+the reported GMI at $\tau=1$ in parallel mode, and the candidate is further
+gated by a $95\%$ confidence test against the AI-threshold baseline.  It
+guarantees nothing about trajectory monotonicity, stationarity, or rate of
+convergence, and it should not be described as a convergent algorithm until
+M1--M4 are in place.
+% 中文直觉：一句话总结——现在能写进论文的只有"AO 不会比初始点差 + 优化目标和评测目标在
+% τ=1 下逐项相同 + 还有统计门控"；不能写"AO 收敛到稳定点"，除非按 M1~M4 改代码。

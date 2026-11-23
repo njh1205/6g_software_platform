@@ -306,18 +306,6 @@ def build_default_sign_point_indices(snr_values_db: np.ndarray) -> np.ndarray:
     )
 
 
-def extract_subgrid_rates(
-    source_snr_values_db: np.ndarray,
-    source_rates: np.ndarray,
-    target_snr_values_db: np.ndarray,
-) -> np.ndarray:
-    rate_map = {
-        round(float(snr_db), 10): float(rate)
-        for snr_db, rate in zip(source_snr_values_db, source_rates)
-    }
-    return np.asarray([rate_map[round(float(snr_db), 10)] for snr_db in target_snr_values_db], dtype=float)
-
-
 def validate_system_config(config: SystemConfig) -> None:
     if config.num_users <= 0 or config.num_streams_per_user <= 0:
         raise ValueError(f"Invalid users/streams config: {config}.")

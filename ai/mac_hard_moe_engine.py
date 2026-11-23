@@ -338,11 +338,25 @@ class MAC_Assisted_Hard_MoE(nn.Module):
 
 
 def _default_demo_model_paths() -> dict[int, Path]:
+    """Return the demo expert paths, failing fast because ai/results/ is not versioned."""
     model_dir = ROOT / "ai" / "results" / "per_config_poolv2_3x1000"
-    return {
+    paths = {
         1: model_dir / "config_1_model.pt",
         2: model_dir / "config_2_model.pt",
     }
+    missing = [str(path) for path in paths.values() if not path.exists()]
+    if missing:
+        raise FileNotFoundError(
+            "Demo expert checkpoints are not in this repo (ai/results/ is gitignored):\n  "
+            + "\n  ".join(missing)
+            + "\nTrain them yourself, then rerun:\n"
+            "  python classical/export_channel_pool.py --config-pool-file classical/config_pools/<cfg>.json"
+            " --out-dir <pool_dir>\n"
+            "  python ai/generate_threshold_dataset_from_channel_pool.py --channel-pool-dir <pool_dir>"
+            " --out-dir <dataset_dir>\n"
+            f"  python ai/train_threshold_per_config.py --dataset <dataset_dir>/*.npz --out-dir {model_dir}"
+        )
+    return paths
 
 
 def _build_demo_tokens(engine: MAC_Assisted_Hard_MoE, config_id: int) -> torch.Tensor:
@@ -358,14 +372,6 @@ def _build_demo_tokens(engine: MAC_Assisted_Hard_MoE, config_id: int) -> torch.T
 def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     config_to_model_paths = _default_demo_model_paths()
-    missing = [path for path in config_to_model_paths.values() if not path.exists()]
-    if missing:
-        missing_text = ", ".join(str(path) for path in missing)
-        raise FileNotFoundError(
-            "Demo expert checkpoints were not found. "
-            "Please update _default_demo_model_paths() or generate the per-config experts first: "
-            f"{missing_text}"
-        )
 
     engine = MAC_Assisted_Hard_MoE(
         config_to_model_paths=config_to_model_paths,

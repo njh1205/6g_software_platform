@@ -15,7 +15,7 @@ for extra_path in (ROOT, CLASSICAL_DIR):
     if text not in sys.path:
         sys.path.insert(0, text)
 
-from learn_svd_ucd_threshold import (
+from ai.learn_svd_ucd_threshold import (
     ThresholdSample,
     SystemConfig,
     build_coarse_snr_values,

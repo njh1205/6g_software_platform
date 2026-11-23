@@ -146,43 +146,6 @@ def thp_transmit_from_upper(
     return x_tx, dp_cod_data, b1
 
 
-def thp_precoder(
-    cod_data: np.ndarray,
-    w: np.ndarray,
-    h: np.ndarray,
-    p: np.ndarray,
-    modem_bits: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """End-to-end THP recursion from explicit W/H/P factors."""
-
-    cod_data = np.asarray(cod_data, dtype=np.complex128)
-    if cod_data.ndim != 2:
-        raise ValueError("cod_data must have shape [num_streams, num_symbols].")
-
-    b, b1 = compute_effective_channel(w=w, h=h, p=p)
-    if b1.shape[0] != cod_data.shape[0]:
-        raise ValueError(
-            "Effective channel dimension does not match cod_data: "
-            f"b1={b1.shape}, cod_data={cod_data.shape}."
-        )
-
-    dp_cod_data = thp_precoder_from_b1(cod_data=cod_data, b1=b1, modem_bits=modem_bits)
-    return dp_cod_data, b, b1
-
-
-def thp_transmit_from_channel(
-    cod_data: np.ndarray,
-    h: np.ndarray,
-    modem_bits: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """End-to-end THP transmit path using an RQ triangularization."""
-
-    _, p, b, b1 = build_rq_thp_factors(h)
-    dp_cod_data = thp_precoder_from_b1(cod_data=cod_data, b1=b1, modem_bits=modem_bits)
-    x_tx = apply_transmit_precoder(p, dp_cod_data)
-    return x_tx, dp_cod_data, p, b, b1
-
-
 def thp_receive_equalized(
     y_rx: np.ndarray,
     modem_bits: int,

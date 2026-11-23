@@ -139,12 +139,6 @@ def modulate_bits_with_labeling(
     return symbols.reshape(original_shape[:-1])
 
 
-def nr_modulation_fudan(bits_per_symbol: int, bits: np.ndarray) -> np.ndarray:
-    """Backward-compatible alias for the MATLAB/NR-like labeling branch."""
-
-    return modulate_bits_with_labeling(bits_per_symbol, bits, labeling="nr_like")
-
-
 def generate_sample_batch(
     bits_per_symbol: int,
     num_streams: int,
@@ -278,28 +272,6 @@ def get_constellation(
         f"Unsupported bits_per_symbol={bits_per_symbol}. "
         "Only QPSK/16-QAM/64-QAM/256-QAM are supported."
     )
-
-
-def get_constellation_fudan_64qam() -> tuple[np.ndarray, np.ndarray]:
-    """Return the 64-QAM constellation aligned with Fudan `NR_modulation.m`."""
-
-    axis_map = [
-        (-7.0, (1, 1, 1)),
-        (-5.0, (1, 1, 0)),
-        (-3.0, (1, 0, 0)),
-        (-1.0, (1, 0, 1)),
-        (1.0, (0, 0, 1)),
-        (3.0, (0, 0, 0)),
-        (5.0, (0, 1, 0)),
-        (7.0, (0, 1, 1)),
-    ]
-    symbols = []
-    for real_amp, real_bits in axis_map:
-        for imag_amp, imag_bits in axis_map:
-            symbols.append((real_amp + 1j * imag_amp) / np.sqrt(42.0))
-    symbols = np.asarray(symbols, dtype=complex)
-    bits = np.asarray([real_bits + imag_bits for real_amp, real_bits in axis_map for imag_amp, imag_bits in axis_map], dtype=int)
-    return symbols, bits
 
 
 def soft_demod_fudan_dp_v2(bits_per_symbol: int, qam_data: np.ndarray) -> np.ndarray:
@@ -1033,69 +1005,3 @@ def estimate_symbol_mi_streamwise(
             labeling=labeling,
         )
     return float(total_mi)
-
-
-def estimate_bicm_gmi_auto(
-    upper_triangular_channel: np.ndarray,
-    snr_per_stream: float,
-    bits_per_symbol: int,
-    num_samples: int = 256,
-    seed: int | None = None,
-    max_joint_candidates: int = 20000,
-    labeling: str = "gray_standard",
-    max_log: bool = False,
-) -> float:
-    """Select joint or streamwise BICM-GMI evaluation by candidate count."""
-    constellation_size = 2 ** bits_per_symbol
-    num_streams = upper_triangular_channel.shape[1]
-    total_candidates = constellation_size ** num_streams
-    if total_candidates <= max_joint_candidates:
-        return estimate_bicm_gmi(
-            upper_triangular_channel=upper_triangular_channel,
-            snr_per_stream=snr_per_stream,
-            bits_per_symbol=bits_per_symbol,
-            num_samples=num_samples,
-            seed=seed,
-            labeling=labeling,
-            max_log=max_log,
-        )
-    return estimate_bicm_gmi_streamwise(
-        upper_triangular_channel=upper_triangular_channel,
-        snr_per_stream=snr_per_stream,
-        bits_per_symbol=bits_per_symbol,
-        num_samples=num_samples,
-        seed=seed,
-        labeling=labeling,
-    )
-
-
-def estimate_symbol_mi_auto(
-    upper_triangular_channel: np.ndarray,
-    snr_per_stream: float,
-    bits_per_symbol: int,
-    num_samples: int = 256,
-    seed: int | None = None,
-    max_joint_candidates: int = 20000,
-    labeling: str = "gray_standard",
-) -> float:
-    """?????symbol mi auto?"""
-    constellation_size = 2 ** bits_per_symbol
-    num_streams = upper_triangular_channel.shape[1]
-    total_candidates = constellation_size ** num_streams
-    if total_candidates <= max_joint_candidates:
-        return estimate_symbol_mi(
-            upper_triangular_channel=upper_triangular_channel,
-            snr_per_stream=snr_per_stream,
-            bits_per_symbol=bits_per_symbol,
-            num_samples=num_samples,
-            seed=seed,
-            labeling=labeling,
-        )
-    return estimate_symbol_mi_streamwise(
-        upper_triangular_channel=upper_triangular_channel,
-        snr_per_stream=snr_per_stream,
-        bits_per_symbol=bits_per_symbol,
-        num_samples=num_samples,
-        seed=seed,
-        labeling=labeling,
-    )

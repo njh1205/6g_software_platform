@@ -1,0 +1,1030 @@
+% =============================================================================
+%  theory_opencl_framework.tex
+%  全文理论框架总结 + hpocl OpenCL 实现映射
+%
+%  来源（逐条可溯，无新增声明）：
+%    理论： mix_precode/_archive_20261018/sidetrack_tvt_20261024/tvt_long/
+%           main.tex, sections/{system,model,threshold,algorithms,comparator,csi,
+%           experiments,appendix_zynq}.tex, appendices.tex, gen_numbers.tex
+%    实现： hpocl/kernels/*.cl{,h}, hpocl/ref/*.cpp, hpocl/tools/*.py,
+%           hpocl/runtime/*, hpocl/docs/*.md
+%
+%  编译： pdflatex theory_opencl_framework.tex  (需要 IEEEtran + booktabs)
+%  若无 IEEEtran：把 \documentclass[journal]{IEEEtran} 换成
+%      \documentclass[11pt]{article}\usepackage[margin=1in]{geometry}
+%  数值口径：本文用字面数字，括号内标 gen_numbers.tex 的宏名，便于回查。
+% =============================================================================
+\documentclass[journal]{IEEEtran}
+\usepackage{amsmath,amssymb,amsthm,bm,booktabs,array,longtable}
+\usepackage[T1]{fontenc}
+\newtheorem{prop}{Proposition}
+\newtheorem{lem}{Lemma}
+\newtheorem{thm}{Theorem}
+\newtheorem{cor}{Corollary}
+\providecommand{\E}{\mathbb{E}}
+\newcommand{\Dfin}{D^{\mathrm{fin}}_M}
+\newcommand{\Dmod}{D^{\mathrm{mod}}_M}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\src}[1]{\textsf{\footnotesize[#1]}}
+\graphicspath{{figures/}}
+
+\title{Theoretical Framework of the Training-Free SVD/UCD-THP Switching\\
+Threshold, and Its OpenCL Realization in \code{hpocl}}
+\author{Working document --- framework summary and theory-to-kernel map}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document condenses the full theoretical framework of the switching-threshold
+manuscript into one place and maps every theoretical object onto the kernel,
+host reference, or oracle that realizes it in the \code{hpocl} OpenCL repository.
+It is a working reference, not a submission: each statement carries a source
+pointer to the manuscript section or to the kernel file that implements it, and
+the known discrepancies between the two (a surrogate switching law that is
+\emph{not} the deployed law, fp32-versus-fp64 decision divergence on
+rank-deficient spectra, unmeasured on-device cost) are listed rather than
+smoothed over.
+\end{abstract}
+
+\tableofcontents
+
+%==============================================================================
+\section{Scope and Reading Guide}
+%==============================================================================
+Three columns of evidence are kept distinct throughout:
+\begin{itemize}
+  \item \textbf{Theory} --- what the manuscript proves (Lemmas 2--5,
+        Propositions 1--4, Theorem 1, Corollaries 1--3), with the appendix label
+        where each proof lives.
+  \item \textbf{Realization} --- what \code{hpocl} computes, at what precision,
+        under what compile-time capacity, and which of the three synchronized
+        copies (device kernel / host golden reference / \texttt{numpy} oracle)
+        owns the definition.
+  \item \textbf{Status} --- measured, derived, or explicitly \emph{not} claimed.
+\end{itemize}
+The manuscript's own discipline is that a constant is either \emph{derived}
+(from the constellation and the bit metric) or \emph{measured} (from the chain);
+nothing is fitted. That discipline is reproduced in the mapping tables: every
+number below is tagged with its origin.
+
+%==============================================================================
+\section{Notation and System Model}
+\src{system.tex; ap:proofs ``Exact RF--BD reduction''}
+%==============================================================================
+$K$ users, $d$ streams each, $N_t$ transmit antennas, $N_r$ receive antennas per
+user, and $N_{\mathrm{RF}}$ \emph{shared} RF chains. Write $T=Kd$ for the total
+stream count, $\gamma_{\mathrm{tot}}$ for total transmit SNR, and
+$\rho=\gamma_{\mathrm{tot}}/T$ for the per-stream reference SNR. The online
+decision variable is $s=10\log_{10}\gamma_{\mathrm{tot}}$.
+
+A phase-extraction analog matrix $\mathbf{F}$ and per-user block-diagonalization
+(BD) bases $\mathbf{N}_k$ are built from the available channel estimate. With
+$\mathbf{C}_k=\mathbf{N}_k^H\mathbf{F}^H\mathbf{F}\mathbf{N}_k\succ 0$, the
+power-whitened reduced channel is
+\begin{equation}
+  \mathbf{G}_k=\widehat{\mathbf{H}}_k\mathbf{F}\mathbf{N}_k\mathbf{C}_k^{-1/2},
+  \qquad
+  \mathbf{T}_k=\mathbf{F}\mathbf{N}_k\mathbf{C}_k^{-1/2},
+  \label{eq:whitened}
+\end{equation}
+with dominant singular values $\sigma_{k,i}$ and $\lambda_{k,i}=\sigma_{k,i}^2$.
+Because $\mathbf{T}_k^H\mathbf{T}_k=\mathbf{I}$, the reduction preserves the
+nominal Frobenius power of any digital matrix and the BD null space: each user
+then faces an ordinary $d\times d$ MIMO channel at the same budget, so
+\emph{the branch choice is a decomposition choice, not a power choice}.
+
+Derived scalars used everywhere below:
+\begin{align}
+  g_k &= \Big(\prod_{i=1}^{d}\lambda_{k,i}\Big)^{1/d}, &
+  g_{\min} &= \min_k g_k, \nonumber\\
+  \lambda_{\min} &= \min_{k,i}\lambda_{k,i}, &
+  \mu_\lambda &= \text{multiplicity of } \lambda_{\min}, \nonumber\\
+  \delta_M^2 &= \frac{6}{M-1}, & L &= \sqrt{M}, \nonumber\\
+  \eta &= 1+\frac{d-1}{d(M-1)}, & V &= L\,\delta_M \ \text{(modulo side)}.
+  \label{eq:scalars}
+\end{align}
+
+The two branches are: \textbf{A} --- parallel SVD transmission with per-stream
+detection; \textbf{B} --- an equalized decomposition with data-domain
+Tomlinson--Harashima precoding (THP), in two variants: GMD
+($\gamma$-independent geometric-mean diagonal) and MMSE-UCD
+($\gamma$-dependent equal output SINR). Neither branch, the RF network, nor the
+waveform calibration is modified by anything proposed; the output is one scalar.
+
+The decision object is
+\begin{equation}
+  \Delta(s)=R_{\mathrm{THP}}(s)-R_{\mathrm{SVD}}(s),
+  \qquad\text{policy: THP iff } s\ge\hat\tau .
+  \label{eq:delta}
+\end{equation}
+Three properties drive everything: (i) at low SNR
+$\sum_i\lambda_{k,i}\ge d\,g_k$ by AM--GM, so the energy-concentrating branch
+wins; (ii) at high SNR the finite-alphabet deficit of the weakest streams
+dominates and equalization wins; (iii) in between $\Delta$ crosses zero once ---
+\emph{verified, not assumed}: a unique upward crossing for all but two of $500$
+held-out channels, both at $d=2$ where the branches are equal over several dB.
+
+\subsection{Realization}
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{4.6cm}p{5.0cm}p{5.4cm}@{}}
+\toprule
+Theoretical object & \code{hpocl} realization & Notes \\
+\midrule
+$\mathbf{C}_k$, BD basis $\mathbf{N}_k$ &
+  \code{kernels/channel\_cov.cl}, \code{kernels/decomp.cl::cbd\_k} &
+  \code{cbd\_k} = GP-CBD paired block decomposition $\to Q$, block-diag $R$,
+  $P$, active stream count \\
+$\mathbf{F}$ application &
+  \code{kernels/wbb\_apply.cl} & wideband beamforming apply, \code{[M][N]} \\
+$\lambda_{k,i}$ spectrum &
+  \code{kernels/decomp.cl::jacobi\_svd}, \code{kernels/power\_iter.cl}
+  \code{+deflate} & one-sided Jacobi with \emph{fixed} sweep budget; power
+  iteration $+$ deflation for the prior eigendecomposition \\
+$\mathbf{G}_k$ chain &
+  \code{tools/pipeline\_ref.py}, \code{ref/frontend.cpp} &
+  \code{AnalogPrecoder $\to$ build\_effective\_channels $\to$
+  build\_bd\_digital\_basis $\to$ build\_power\_whitened\_bd\_channel $\to$ svd} \\
+$\ge$ comparison direction &
+  \code{ref/pipeline.cpp:119}, \code{kernels/switch\_law.clh} &
+  contract fixed by \code{main.tex:52}; an earlier copy used strict $>$ and
+  disagreed exactly on the boundary \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%==============================================================================
+\section{The Exact Deficit Model of Both Receivers}
+\src{model.tex \S``Deficits of the two receivers''; ap:pn:quadrature; ap:pn:eta}
+%==============================================================================
+The selector needs a rate model accurate \emph{at the crossing}, i.e.\ in the
+moderate-SNR region where neither branch is near its constellation ceiling. The
+model therefore evaluates the receiver's own bit-metric deficit exactly and uses
+asymptotics only to obtain a closed form --- never a Gaussian mutual information
+surrogate and never a nearest-neighbour error probability.
+
+With $M=2^m$ and matched bit metric
+$L_b=\log\sum_{x:b(x)=0}e^{-d^2}-\log\sum_{x:b(x)=1}e^{-d^2}$, the bit-metric
+deficit at per-stream SNR $\gamma$ is
+\begin{equation}
+  D(\gamma)=m-\sum_{b=1}^{m}\Big(1-\E\log_2\big(1+e^{-(2c_b-1)L_b}\big)\Big).
+  \label{eq:deficit}
+\end{equation}
+Two variants are needed:
+\begin{itemize}\setlength\itemsep{1pt}
+  \item $\Dfin$ --- \eqref{eq:deficit} for the ordinary Gray constellation;
+        models a stream of the \textbf{parallel SVD} branch.
+  \item $\Dmod$ --- \eqref{eq:deficit} with the received symbol folded modulo
+        $V=L\delta_M$ and matched against the periodic replica set of radius
+        one; this is \emph{exactly} the THP receiver implemented in the chain.
+\end{itemize}
+A square Gray QAM is a product of two identical Gray PAM axes, so both deficits
+reduce to a one-dimensional quadrature,
+\begin{equation}
+  D_M = 2\,D_{\mathrm{axis}},\qquad t=\delta_M\sqrt{\gamma/2},
+  \label{eq:axis}
+\end{equation}
+evaluated by an adaptive Gauss--Legendre rule that resolves the log-loss layer
+at every decision boundary. \textbf{No channel data, no rate labels and no
+fitted constants enter this step}: the tables are a deterministic property of
+the constellation. The same quadrature reproduces the repository's Monte-Carlo
+bit-metric estimator to within sampling error ($3\times10^{-4}$~bit at
+$\gamma=1$; $4\times10^{-5}$~bit at $\gamma=256$).
+
+\begin{lem}[Folding power penalty, Lemma 3]
+THP transmits $x_1=s_1$ on a user's first stream and $x_i=\mathrm{fold}(s_i-f_i)$,
+$i\ge2$, on the rest. A folded stream is uniform over the Voronoi interval of
+side $V=L\delta_M$ and therefore carries $M/(M-1)$ times the QAM power per axis;
+averaging over the $d$ streams gives exactly $\eta$ of \eqref{eq:scalars}, and
+the chain's waveform calibration divides every stream gain by $\eta$.
+\end{lem}
+\src{proof: ap:pn:eta. $\eta$ is a second-moment computation, not a fit; it is
+checked against the chain's own power measurement at four $(M,d)$ settings
+(raw ratios \code{\textbackslash RawSvd}$=0.9998$,
+\code{\textbackslash RawGmd}$=1.0110$, \code{\textbackslash RawUcd}$=1.0109$).}
+
+\begin{lem}[Ideal MMSE-feedback equal SINR, Lemma 2]
+With $\mathbf{A}_k=\mathbf{G}_k\mathbf{V}_{k,d}$, an ideal MMSE feedback filter
+gives output SINRs whose product obeys
+\begin{equation}
+  \prod_i (1+u_{k,i})=\det\!\big(\mathbf{I}+\rho\mathbf{A}_k^H\mathbf{A}_k\big)
+  =\prod_i(1+\rho\lambda_{k,i}),
+  \label{eq:product-transfer}
+\end{equation}
+so the equalized choice is
+$u_{k,\mathrm{eq}}=\big[\prod_i(1+\rho\lambda_{k,i})\big]^{1/d}-1$.
+This is the augmented-QR Gram identity $u_{k,i}=|R_{k,ii}|^2-1$.
+\end{lem}
+
+The branch rates are then
+\begin{align}
+  R_{\mathrm{SVD}}(\rho) &= Tm-\sum_{k,i}\Dfin\!\big(\rho\lambda_{k,i}\big),
+  \label{eq:ratesvd}\\
+  R_{\mathrm{THP}}(\rho) &= Tm-d\sum_{k}\Dmod\!\big(\gamma^{\bullet}_k(\rho)\big),
+  \label{eq:ratethp}
+\end{align}
+with $\gamma^{\mathrm{gmd}}_k=\rho g_k/\eta$ and
+$\gamma^{\mathrm{ucd}}_k=\big[\big(\prod_i(1+\rho\lambda_{k,i})\big)^{1/d}-1\big]/\eta$.
+Equations \eqref{eq:ratesvd}--\eqref{eq:ratethp} are the whole model: BD removes
+inter-user interference, the parallel branch leaves streams independent, and THP
+removes the strictly triangular part, so each branch is a bank of scalar
+bit-metric channels whose only coupling is the shared waveform budget $\eta$.
+
+\subsection{Realization}
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{4.6cm}p{5.0cm}p{5.4cm}@{}}
+\toprule
+Theoretical object & \code{hpocl} realization & Notes \\
+\midrule
+$\Dfin$, $\Dmod$ tables &
+  \code{kernels/deficit\_table.clh} (device), \code{include/deficit\_table.h}
+  (host) & $\ln D(t)$ on a uniform $\ln\gamma$ grid; row $2m_i{+}0=\Dfin$,
+  row $2m_i{+}1=\Dmod$; generated by \code{tools/gen\_deficit\_table.py} \\
+Table values &
+  composite Gauss--Legendre in the standard-normal variable, mesh graded toward
+  $|s|=t$, refinement-checked to $10^{-11}$ &
+  \emph{not} the GH-48 rule: GH-48 is worth $-0.12$~dB at $t=5$ and underflows
+  to zero at $t=20$ \\
+Consumer contract &
+  $t<\mathrm{DFT\_TLO}\to$ GH-48 quadrature;\quad
+  $t\le\mathrm{DFT\_THI}\to$ 4-point Lagrange in $\ln t$;\quad
+  $t>\mathrm{DFT\_THI}\to \ln C+\ln Q_{\mathrm{asym}}(t)$ &
+  the analytic tail is where Lemma 4's $C_{\mathrm{mod}}$, $C_{\mathrm{fin}}$
+  enter the code; tail handover leaves a $0.0051$~dB step in $D$, against
+  $0.3046$~dB for the \code{TQ=5} switch it replaced \\
+$\Dmod$ receiver &
+  \code{kernels/datapath.cl::softdemod\_folded\_k} &
+  periodic-replica folded demodulator \\
+$\Dfin$ receiver &
+  \code{kernels/datapath.cl::softdemod\_llr\_k} &
+  ordinary Gray-QAM matched LLR; caches all $M$ squared distances in private
+  memory ($4\cdot\mathrm{MMAX}$) \\
+Constellation, $\delta_M^2=6/(M-1)$ &
+  \code{kernels/datapath.cl::qam\_map\_k} &
+  square QAM, $m$ even, $L=2^{m/2}$ levels/axis, $\mathbb{E}|s|^2=1$; Gray label
+  $\mathrm{idx}\oplus(\mathrm{idx}\gg1)$, amplitude $(2\,\mathrm{idx}-(L-1))\delta/2$;
+  label$\to$amplitude needs the full Gray \emph{decode} (a single XOR silently
+  breaks 64/256-QAM) \\
+$\eta$ waveform calibration &
+  \code{datapath.cl} step 4 (scale by $\sqrt{d/P_k}$), \code{thp\_precoder.cl}
+  (\code{tau} $=V$) &
+  modulo side $V=L\delta_M$ is the kernel's \code{tau} argument \\
+Lemma 2 / $u_{k,\mathrm{eq}}$ &
+  \code{kernels/decomp.cl::ucd\_k} & MMSE-augmented waterfilled GMD $\to V_D$,
+  \code{rho\_equal}, upper triangular \\
+GMD variant &
+  \code{kernels/decomp.cl::gmd\_k} & Hager/Jiang \code{gmd.m} $\to$ right
+  unitary $P$, equal-diagonal upper $R$ \\
+Measured GMI (for oracles) &
+  \code{kernels/datapath.cl::gmi\_k}, \code{kernels/rate.cl::mcs\_select\_k} &
+  $\mathrm{LLR}_b=\ln P(b{=}1|y)-\ln P(b{=}0|y)$, positive favours bit 1 ---
+  the sign \code{gmi\_k} expects \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Full datapath chain as wired in the kernels}
+\src{datapath.cl header}:
+\[
+\begin{array}{l}
+\text{bits}\xrightarrow{\ \code{qam\_map\_k}\ }s
+\xrightarrow{\ \code{tx\_combine\_k}\ }x
+\xrightarrow{\ \code{channel\_apply\_k}\ }y
+\xrightarrow{\ \code{rx\_combine\_k}\ }z\\[2pt]
+\quad z\xrightarrow{\ \code{softdemod\_llr\_k}\ }\mathrm{llr}
+\xrightarrow{\ \code{gmi\_k}\ }\mathrm{GMI}
+\qquad\text{(parallel branch)}\\[2pt]
+\quad z\xrightarrow{\ \code{modulo\_fold\_k}\ }z_f
+\xrightarrow{\ \code{softdemod\_folded\_k}\ }\mathrm{llr}
+\qquad\text{(THP branch)}
+\end{array}
+\]
+Modem conventions are the production ones
+(\code{mix\_precode/classical}: \code{bicm\_metrics.get\_constellation},
+\code{enumerate\_thp\_symbol\_replicas};
+\code{thp\_precoding.qam\_axis\_order\_and\_spacing},
+\code{centered\_modulo\_complex}, \code{thp\_receive\_equalized}), asserted by
+\code{tools/datapath\_ref.py} for $M\in\{4,16,64,256\}$.
+
+%==============================================================================
+\section{The Mechanism: Ordering and Equal-Power Optimality}
+\src{model.tex \S``Equal-power optimality''; Prop 2--4; ap:pn:highsnr; ap:pn:optimal}
+%==============================================================================
+The two branches are \emph{not} different hardware. Both use the same RF stage,
+the same BD basis and the same equal per-stream budget $\rho$; they differ only
+in the unitary rotation $\bm{\Phi}$ applied to the SVD basis
+$\mathbf{V}_{k,d}$ of $\mathbf{G}_k$, and in the receiver that undoes the
+resulting triangular coupling. With
+$\mathbf{A}_k=\mathbf{G}_k\mathbf{V}_{k,d}=\mathbf{U}_k\bm{\Lambda}_k^{1/2}$ and
+$\bm{\Lambda}_k^{1/2}\bm{\Phi}=\mathbf{Q}\mathbf{R}$, the realizable family is
+\begin{equation}
+  \gamma^{\mathrm{zf}}_i=\frac{\rho}{\eta}|r_{ii}|^2,
+  \qquad
+  1+\eta\,\gamma^{\mathrm{mmse}}_i=|r^{z}_{ii}|^2 ,
+  \label{eq:family}
+\end{equation}
+where the second line is the augmented QR of Lemma 2. $\bm{\Phi}=\mathbf{I}$ is
+the parallel branch; a constant $\mathbf{R}$-diagonal is GMD; a constant
+augmented diagonal is UCD.
+
+\begin{prop}[High-SNR branch ordering, Proposition 2]
+Under the equal-output reference of Lemma 2 the equalized branch serves every
+stream of user $k$ at
+$\gamma^{\bullet}_k\in[\rho g_k/\eta,\ u_{k,\mathrm{eq}}/\eta]$, while the
+parallel branch serves stream $i$ at $\rho\lambda_{k,i}$, and
+\begin{equation}
+  u_{k,\mathrm{eq}}\ \ge\ \rho\, g_k\ \ge\ \rho\min_i\lambda_{k,i},
+  \label{eq:sinr-order}
+\end{equation}
+with equality only for a flat spectrum. Since the deficit decreases in its
+argument and its high-SNR asymptote decays exponentially, whenever
+$g_k>\eta\min_i\lambda_{k,i}$ one has
+$d\,\Dmod(\rho g_k/\eta)\le\Dfin(\rho\min_i\lambda_{k,i})$ for all sufficiently
+large $\rho$, hence $R_{\mathrm{THP}}\ge R_{\mathrm{SVD}}$ at high SNR.
+\end{prop}
+\src{Proof uses the elementary symmetric expansion
+$\prod_i(1+\rho\lambda_{k,i})=\sum_j\rho^j e_j$ with
+$e_j\ge\binom{d}{j}g_k^{j}$ (AM--GM over the $\binom dj$ products), giving
+$\prod_i(1+\rho\lambda_{k,i})\ge(1+\rho g_k)^d$, plus the Alvarado deficit
+asymptote $D_M(\gamma)\sim c_M\gamma^{-1/2}e^{-\delta_M^2\gamma/4}$. The
+condition $g_k>\eta\min_i\lambda_{k,i}$ is mild because
+$\eta-1=(d-1)/(d(M-1))$ is of order $1/M$: it binds only for a spectrum flat
+within $1+O(1/M)$, the degenerate regime of Corollary 2.}
+
+\begin{prop}[Equal-power optimality of the uniform diagonalization,
+Proposition 3]
+For every unitary $\bm{\Phi}$ and every user $k$:
+\begin{enumerate}\setlength\itemsep{1pt}
+  \item[(a)] $\prod_i\gamma^{\mathrm{zf}}_i=(\rho g_k/\eta)^d$ and
+    $\prod_i(1+\eta\gamma^{\mathrm{mmse}}_i)=\prod_i(1+\rho\lambda_{k,i})$,
+    \emph{independently of $\bm{\Phi}$};
+  \item[(b)] hence $\min_i\gamma_i\le\bar\gamma_k$, with
+    $\bar\gamma^{\mathrm{zf}}_k=\rho g_k/\eta$ and
+    $\bar\gamma^{\mathrm{mmse}}_k=u_{k,\mathrm{eq}}/\eta$, equality only for a
+    constant diagonal --- so GMD and UCD maximize the worst-stream payload
+    $m-\Dmod(\min_i\gamma_i)$ \emph{at every SNR};
+  \item[(c)] if $\phi(s)=\Dmod(e^{s})$ is convex on the span of
+    $\{\log\gamma_i\}$, then
+    $\sum_i\Dmod(\gamma_i)\ge d\,\Dmod(\bar\gamma_k)$, so the uniform rotation
+    also maximizes the sum payload; in the nearest-neighbour regime the
+    hypothesis is unconditional,
+    $\phi''/\phi=a^2\gamma^2+\tfrac14+o(1)>0$ with $a=\delta_M^2/4$;
+  \item[(d)] $u_{k,\mathrm{eq}}\ge\rho g_k$ by Proposition 2, so UCD dominates
+    GMD in both criteria and is the optimal member of \eqref{eq:family} under
+    equal power;
+  \item[(e)] at low SNR $D=m-\kappa_1\gamma+O(\gamma^2)$ with $\kappa_1>0$ gives
+    $\phi''(s)=-\kappa_1 e^{s}+O(e^{2s})<0$, so Jensen reverses below a
+    threshold $\gamma_{\mathrm{cvx}}(M)$ and equalization becomes the
+    \emph{worst} choice for the sum deficit.
+\end{enumerate}
+The crossing of Section~\ref{sec:threshold-doc} is this concave-to-convex
+transition of one scalar deficit: the parallel branch is the most spread member
+of the same equal-power family and the uniform branch its barycentre.
+\end{prop}
+\src{(a),(b) proved inline via $\mathbf{R}^H\mathbf{R}=\bm{\Phi}^H\bm{\Lambda}_k\bm{\Phi}$,
+$\prod_i|r_{ii}|^2=\det(\mathbf{R}^H\mathbf{R})=\prod_i\lambda_{k,i}$ since
+$|\det\bm{\Phi}|=1$, plus AM--GM; (c)--(e) in ap:pn:optimal. Scoped to the equal
+per-stream power the chain allocates --- unequal power is measured against it,
+not absorbed into it.}
+
+\begin{prop}[Regime-optimal branches, Proposition 4]
+In the family \eqref{eq:family}, with $\gamma_{\mathrm{cvx}}(M)$ the largest
+per-stream SNR at which the convexity certificate of Proposition 3(e) still
+fails: (i) under low total SNR, whenever
+$\rho\lambda_{\max}\le\gamma_{\mathrm{cvx}}(M)$ so all per-stream SNRs lie in the
+concave regime, the parallel SVD member $\bm{\Phi}=\mathbf{I}$ maximizes the sum
+payload, strictly for non-flat spectra; (ii) in the nearest-neighbour regime the
+uniform member maximizes the sum payload, UCD is the optimal member under equal
+power, and the worst-stream max--min is maximized by the uniform member at
+\emph{every} SNR.
+\end{prop}
+\src{Proof: with $s_i=\log\gamma_i$, $\phi''<0$ below
+$\gamma_{\mathrm{cvx}}$ makes $\sum_i\phi(s_i)$ Schur-concave, so among vectors
+with the fixed product \eqref{eq:family}(a) it is minimized by the maximally
+spread vector; the SVD point majorizes every product-feasible vector. Above,
+$\phi''>0$ unconditionally makes it Schur-convex and uniquely minimized by the
+uniform vector.}
+
+\subsection{Measured status of the mechanism}
+\src{experiments.tex \S``Equal-power optimality''; gen\_numbers.tex}
+\begin{itemize}\setlength\itemsep{1pt}
+  \item Invariants of part (a) hold to \textbf{round-off}: relative violation
+        $4.2\times10^{-15}$ (ZF) and $5.1\times10^{-15}$ (MMSE) --- a rotation
+        redistributes the SNR product but cannot change it.
+  \item \textbf{Zero} violations of worst-stream optimality over
+        $40\times8\times100\times13$ comparisons
+        (\code{\textbackslash EpoChan} channels $\times K{=}8$ users
+        $\times$\code{\textbackslash EpoRot} Haar-random rotations
+        $\times$\code{\textbackslash EpoSnrs} SNRs $=3.3$ million
+        rotation/stream comparisons per receiver family).
+  \item Convexity threshold $\gamma_{\mathrm{cvx}}$: finite-axis
+        $5.07/14.19/46.68$ and folded-axis $5.11/10.36/37.65$ at
+        $M=16/64/256$; measured model crossings
+        $16.04/20.39/24.97$~dB; total-SNR onsets
+        $17.5/22.5/27.5$~dB (ZF) and $17.5/20.0/25.0$~dB (MMSE).
+  \item Below the onset the ordering \emph{inverts} by
+        $2.48/2.27/2.14$ (the Jensen reversal of part (e)).
+  \item Honest scope: at $M{=}256$ unequal power still buys
+        $2.15$~bits per user at high SNR
+        (\code{\textbackslash EpoWfHiC}$=-2.15$).
+\end{itemize}
+
+\subsection{Realization}
+The mechanism is a host-side theoretical result; the kernels realize the
+\emph{members} of the family \eqref{eq:family}:
+\code{jacobi\_svd} ($\bm{\Phi}=\mathbf{I}$, the most spread member),
+\code{gmd\_k} (constant $\mathbf{R}$-diagonal), \code{ucd\_k} (constant
+augmented diagonal, the barycentre and the optimal member), \code{cbd\_k} (the
+BD basis itself). All four mirror \code{ref/decomp.cpp} exactly, which is
+validated against the production \texttt{python} oracle
+(\code{tools/decomp\_ref.py}), so the kernels inherit the same contract at fp32
+tolerance. Per-kernel capacity ceilings (\code{DECOMP\_MAXM/\_MAXD},
+\code{GMD\_}, \code{CBD\_}) give the PL build a fixed BRAM/register footprint
+per kernel instead of charging all four for the largest geometry any one needs.
+
+%==============================================================================
+\section{The Threshold: Asymptotics, Closed Form, Conditioning}
+\label{sec:threshold-doc}
+\src{threshold.tex; ap:pn:coeff; ap:pn:thm1; ap:pn:closedform; ap:pn:corollaries;
+ap:pn:rigor; ap:thm:root}
+%==============================================================================
+\begin{lem}[Deficit coefficients, Lemma 4]
+Let $t=\delta_M\sqrt{\gamma/2}$ and $Q$ the Gaussian tail. As
+$\gamma\to\infty$, per PAM axis,
+\begin{equation}
+  D_{\mathrm{axis}}(\gamma)=n_{\mathrm{nb}}\,\frac{\pi}{\ln 2}\,Q(t)
+  \big(1+O(t^{-2})\big),
+  \label{eq:axis-asymp}
+\end{equation}
+where $n_{\mathrm{nb}}=2$ for the folded (THP) axis and
+$n_{\mathrm{nb}}=2(L-1)/L$ for the finite axis. Hence for the square
+constellation
+\begin{equation}
+  C_{\mathrm{mod}}=\frac{4\pi}{\ln 2},\qquad
+  C_{\mathrm{fin}}=C_{\mathrm{mod}}\frac{L-1}{L},\qquad
+  \frac{C_{\mathrm{mod}}}{C_{\mathrm{fin}}}=\frac{L}{L-1}.
+  \label{eq:cratio}
+\end{equation}
+\end{lem}
+This replaces a neighbour-counting heuristic and explains the residual bias of
+the nearest-neighbour $Q$ proxy: the constants are right, the operating point is
+not.
+
+\begin{thm}[Threshold, Theorem 1]
+The switching threshold is
+\begin{equation}
+  \tau=10\log_{10}\!\Big(\frac{4T(M-1)u^\ast}{6}\Big),
+  \qquad \Phi(u^\ast)=0,
+  \label{eq:tau}
+\end{equation}
+where on the operating interval $\Phi$ is strictly increasing, $\Phi<0$ below
+$u^\ast$ and $\Phi>0$ above, so the root is unique. Retaining only the dominant
+stream $\lambda_{\min}$ (multiplicity $\mu_\lambda$) of the parallel branch and
+the dominant user $g_{\min}$ of the THP branch, and cancelling the common
+$(4\pi u)^{-1/2}$ factor of the two $Q$-asymptotes, gives the closed form
+\begin{equation}
+  u^\ast_0=\frac{\ln\dfrac{d\,C_{\mathrm{mod}}}{\mu_\lambda C_{\mathrm{fin}}}
+  -\tfrac12\ln\dfrac{g_{\min}}{\eta\lambda_{\min}}}
+  {\dfrac{g_{\min}}{\eta}-\lambda_{\min}},
+  \qquad
+  \hat\tau_{\mathrm{cf}}=10\log_{10}\frac{4T(M-1)u^\ast_0}{6}.
+  \label{eq:closedform}
+\end{equation}
+\end{thm}
+\src{Both deficits are $C^1$ and strictly decreasing. As $u\to0^+$,
+$\Phi(u)=-\kappa_1\frac{4u}{\delta_M^2}\big[\sum_{k,i}\lambda_{k,i}
+-d\sum_k g_k\big]+O(u^2)<0$ by AM--GM. At large $u$ the parallel branch decays as
+$e^{-u\lambda_{\min}}$ and the THP branch as $e^{-ug_{\min}/\eta}$ with
+$g_{\min}/\eta>\lambda_{\min}$ whenever one user's spectrum is non-flat, so
+$\Phi(u)>0$ with one exponential rate on each side; $\Phi'>0$ on the operating
+interval makes the crossing single and the root unique. Discarded terms are
+bounded by $\ln(1+Te^{-u\Delta_\lambda\lambda_{\min}})$ --- which is why the
+closed form is reported as a \emph{scaling law} and the exact root as the
+predictor.}
+
+\begin{cor}[Scaling, Corollary 1]
+At a fixed reduced spectrum $\hat\tau_{\mathrm{cf}}$ grows as
+$10\log_{10}(M-1)$ in modulation order and as $10\log_{10}T$ in stream count,
+with a weak $\ln\ln$ correction through $u^\ast_0$ and $\eta$; it depends on
+$N_t$, $N_{\mathrm{RF}}$ and the propagation profile \emph{only} through
+$\lambda_{\min}$ and $g_{\min}$.
+\end{cor}
+\src{Measured crossings: $15.660/20.143/24.764$~dB at $M=16/64/256$ (steps
+$+4.48$ and $+4.62$~dB versus $+6.23$ and $+6.07$~dB from the leading term
+alone), $17.866$~dB at $d=2$, $12.018$~dB at $K=4$. The leading law alone is off
+by $1.32$--$2.81$~dB; solving the exact $\Phi$ is off by $\le0.102$~dB in every
+well-conditioned configuration.}
+
+\begin{cor}[Conditioning, Corollary 2]
+Let $c=\partial(R_{\mathrm{THP}}-R_{\mathrm{SVD}})/\partial s$ at the true
+crossing and $E_R$ bound the rate-model error there. Then
+$|\hat\tau-\tau|\le E_R/c$, while the branch-selection regret is bounded by
+$\tfrac12 p_{\max}c\,(\hat\tau-\tau)^2$.
+\end{cor}
+\src{Both bounds are measured: at $(M,d,K)=(64,4,8)$ the median slope is
+$2.571$~bit/s/Hz per dB, the median model-plus-reference error at the predicted
+threshold is $0.141$~bit/s/Hz, and their ratio $0.054$~dB accounts for the
+measured $0.0675$~dB MAE. At $d=2$ the slope collapses to $0.276$~bit/s/Hz per
+dB, the same $0.03$~bit/s/Hz error becomes a $2.3$~dB threshold error (max
+$4.12$~dB), yet the regret stays at $0.00069$~bit/s/Hz --- the lowest of all
+configurations. Reporting dB error without the slope would misrepresent both.}
+
+\begin{prop}[Analytical-root transfer, Proposition 1]
+If a surrogate $\widetilde\Delta$ with root $\widetilde\tau$ satisfies
+$E_R=\sup_{\mathcal I}|\Delta-\widetilde\Delta|$ and
+$c=\inf_{\mathcal I}\Delta'>0$ on an interval $\mathcal I\ni\tau$, then
+$|\widetilde\tau-\tau|\le E_R/c$ (mean value theorem).
+\end{prop}
+This is the only accuracy claim made about a model-based threshold, and both
+sides are measured. A companion bookkeeping bound: if the Monte-Carlo objective
+satisfies $\sup_s|\widehat\Delta(s)-\Delta(s)|\le\eta_R$ and bisection returns
+the midpoint of an $\epsilon$-bracket, then
+$|\widetilde\tau-\tau|\le\epsilon/2+\eta_R/c$ --- reducing $\epsilon$ below the
+stochastic term buys nothing, which is why the reference crossings are quoted
+with their own Monte-Carlo budget and why a sixteenfold repetition
+($1024\times4$ symbols, $40$ channels) separates model error from reference
+noise.
+
+\subsection{Deployed predictor}
+\src{algorithms.tex Algorithm 1; threshold.tex \S``Deployed predictor''}
+\eqref{eq:closedform} serves two purposes: the reported scaling law, and the
+initial guess \emph{and bracket} of a safeguarded Newton iteration on the exact
+$\Phi$. Five iterations reduce the bracket by more than three orders of
+magnitude; the algorithm performs no global search and evaluates no receiver.
+When the spectrum is flat enough that $g_{\min}/\eta\le\lambda_{\min}$,
+\eqref{eq:closedform} is undefined (the two dominant exponents no longer
+separate) and the predictor falls back to a fixed geometric scan for a sign
+change of $\Phi$ --- this occurred in $7$ of $100$ channels, \emph{all} at
+$d=2$, exactly the ill-conditioned cases of Proposition 1, where the two
+branches are within $0.05$~bit/s/Hz over several dB so a few dB of threshold
+error costs $0.00069$~bit/s/Hz.
+
+\subsection{Realization}
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{4.2cm}p{5.2cm}p{5.6cm}@{}}
+\toprule
+Theoretical object & \code{hpocl} realization & Notes \\
+\midrule
+$\Phi(u)$ deficit balance &
+  \code{psi\_u()}, \code{psi\_du()} in \code{kernels/threshold\_cf.cl}; grid
+  scan in \code{kernels/psi\_scan.clh} &
+  code calls it $\Psi(u)=\ln\sum_i\Dfin_i(u)-\ln\sum_k d\,\Dmod_k(u)$ --- the
+  \emph{cancellation-free log-domain} form of the same balance; inside
+  \code{psi}, $t=\sqrt{2u\lambda}$ \\
+Closed form \eqref{eq:closedform} &
+  \code{threshold\_cf.cl} (device), \code{ref/threshold\_cf.cpp} (host fp64
+  golden), \code{tools/cf\_ref.py} (\texttt{numpy} oracle) &
+  three copies gated against each other by \code{tools/check\_capacity.py};
+  \code{ref/pipeline.cpp} calls it via \code{threshold\_closed\_form()} \\
+$\hat\tau=10\log_{10}(4T(M-1)u/6)$ &
+  \code{threshold\_cf.cl}: \code{tau\_cf\_dB[c]}, \code{tau\_dB[c]} &
+  literal transcription of \eqref{eq:tau} \\
+5 safeguarded Newton steps &
+  \code{NEWTON\_ITERS} loop with bracket $[u_0/4,4u_0]$ and $6$ doublings each
+  side & if the Newton step leaves the bracket it is replaced by the bisection
+  midpoint \\
+Fallback geometric scan &
+  \code{kernels/psi\_scan.clh} --- \emph{one} definition compiled into device,
+  host and oracle so the three cannot drift &
+  dead band \code{PSI\_Band}: $10^{-3}$ on fp32 (the fp32 round-off floor of
+  $\Psi$), $10^{-6}$ in fp64; refused when
+  $g_{\min}/\eta-\lambda_{\min}\le10^{-12}$ or $u_0\le0$ \\
+Result flags &
+  \code{flags[c]}: $0$ closed form, $1$ fallback, $2$ saturated $\pm\infty$,
+  $4$ configuration outside compiled capacity or $M$ not a perfect square &
+  \code{ref/threshold\_cf.cpp::CfResult::flag} carries the same encoding --- the
+  two predicates are required to be identical \\
+Compile-time capacity &
+  \code{MAXT=64} ($T=Kd$), \code{MAXK=MAXT=64}, \code{MAXD=128} (LLR distance
+  candidates) &
+  \code{MAXD} bound: $5\lceil L/2\rceil\le128\Rightarrow L\le50\Rightarrow
+  M\le2500$; $M=4096$ is rejected with flag $4$. \code{MAXD} is namespaced per
+  kernel because \code{Runtime::build()} concatenates all \code{.cl} into one
+  program --- \code{tools/check\_registry.py} fails the build on any
+  \code{\#define} shared by two kernel sources \\
+Precision &
+  \textbf{fp32 by default}; \code{-DHPOCL\_FP64} opts into double &
+  deliberate: the XCZU49DR's DSP48E2 has no floating-point unit, so an fp64
+  build is soft-float on fabric. A forgotten flag must land on the deployable
+  datapath, not the undeployable one. Host tolerance
+  \code{cl\_tol}$=5\times10^{-2}$ in \code{runtime/cf\_main.cpp} is keyed on the
+  same choice so host and kernel cannot disagree \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Warning --- two different ``switching laws'' live in this
+repository.} \code{kernels/switch\_threshold.cl} together with
+\code{kernels/switch\_law.clh} implements a \emph{surrogate} $O(1)$ law that
+needs only $\lambda_{\min}$ and $g_{\min}$ (no quadrature, no Newton, no $M$
+dependence beyond $\eta$). It is \textbf{not} the law the manuscript derives and
+\textbf{not} what the pipeline deploys. The documented contradictions:
+\begin{itemize}\setlength\itemsep{1pt}
+  \item it carries an explicit $N_t/N_{\mathrm{RF}}$ factor, which Corollary 1
+        says the threshold must \emph{not} have --- the single clearest
+        contradiction;
+  \item it has no $M$ dependence except through $\eta$, which moves $0.18$~dB
+        between $M=16$ and $M=64$, against the $\sim6$~dB per
+        $10\log_{10}(M-1)$ step the closed form produces; and no $T=Kd$
+        dependence at all, so it cannot reproduce the paper's modulation or
+        stream scaling;
+  \item magnitude: with $n_t=8$, $n_{\mathrm{rf}}=16$, $\eta\approx1.01$ it
+        returns $\hat\tau\le-2.9$~dB, while the closed form returns $+29$ to
+        $+47$~dB on the \code{cf\_bench} pool;
+  \item functional form: linear in $\lambda_{\min}/g_{\min}$ here, logarithmic
+        in the closed form ($u^\ast_0$ is a ratio of logs).
+\end{itemize}
+The only thing shared --- and the only thing that must stay in step --- is the
+comparison direction ($s\ge\hat\tau$). Its legitimate use is as a PL-side
+pre-filter or a cheap sign-of-decision sanity bound; \code{op\_bench} checks
+kernel $=$ host reference, \emph{not} kernel $=$ deployed policy.
+
+%==============================================================================
+\section{Imperfect CSI: Estimation-Aware Threshold}
+\src{csi.tex; ap:pn:csi}
+%==============================================================================
+Under imperfect CSI the only object available online is the estimated spectrum
+$\hat\lambda_{k,i}$. Evaluating the perfect-CSI closed form directly on
+$\hat\lambda$ is measurably wrong: on the archived LMMSE-tracking test set the
+predicted crossing carries a $-2.40$~dB bias with only $0.29$~dB scatter --- the
+error is systematic and lives in the \emph{input spectrum}, not in the
+predictor.
+
+Estimation follows the standard Wiener model: per user the flattened channel is
+$h\sim\mathcal{CN}(0,R_h)$, the pilot observation is $y=h+n$ with
+$n\sim\mathcal{CN}(0,nv\,I)$, $nv=10^{-\mathrm{psnr}/10}$, and eigendecomposing
+$R_h=\sum_j\mathrm{eig}_j\,v_jv_j^H$ gives
+\begin{equation}
+  \hat h=V\,\mathrm{diag}\!\Big(\tfrac{\mathrm{eig}_j}{\mathrm{eig}_j+nv}\Big)V^H y,
+  \qquad
+  R_e=V\,\mathrm{diag}\!\Big(\tfrac{\mathrm{eig}_j\,nv}{\mathrm{eig}_j+nv}\Big)V^H .
+\end{equation}
+$R_e$ depends only on the prior spectrum and $nv$, never on the realized
+channel, so the scalar posterior error ratio
+\begin{equation}
+  \varepsilon_s=\frac{\operatorname{tr}(R_e)}{\operatorname{tr}(R_h)}
+  =\frac{\sum_j\frac{\mathrm{eig}_j\,nv}{\mathrm{eig}_j+nv}}{\sum_j\mathrm{eig}_j}
+  \label{eq:csi-eps}
+\end{equation}
+is a deterministic, deployable quantity: one scalar per pilot design, obtained
+from the estimator design alone.
+
+\begin{lem}[Estimation-aware effective spectrum, Lemma 5]
+Writing $h=\hat h+e$ with $e\perp\hat h$ (LMMSE orthogonality), a stream served
+with design gain $\hat\lambda_{k,i}$ has effective SINR
+\begin{equation}
+  \gamma_{\mathrm{eff},k,i}=\frac{\rho\hat\lambda_{k,i}}
+  {1+\rho\hat\lambda_{k,i}\,\varepsilon_s}
+  \iff
+  \tilde\lambda_{k,i}=\frac{\hat\lambda_{k,i}}
+  {1+\rho\hat\lambda_{k,i}\,\varepsilon_s},
+  \label{eq:shrink}
+\end{equation}
+i.e.\ the estimation-aware spectrum is the Wiener-shrunk spectrum.
+\end{lem}
+\src{Proof: the error term has variance $\rho\sigma_{e,i}^2$, and the
+fractional-error reading of \eqref{eq:csi-eps} gives
+$\sigma_{e,i}^2=\varepsilon_s\hat\lambda_i$ (the Wiener posterior variance along
+a direction grows with that direction's power).}
+
+\begin{cor}[Imperfect-CSI threshold, Corollary 3]
+The closed form \eqref{eq:closedform} evaluated on the shrunk spectrum
+$\tilde\lambda$ \emph{is} the estimation-aware switching threshold. It costs
+$O(T)$ scalar operations per scheduling instant, is non-iterative, and needs no
+training; the fixed five-step Newton refinement may be retained unchanged.
+\end{cor}
+Because \eqref{eq:shrink} is a monotone pointwise map, the entire derivation
+carries over verbatim: both branches evaluate their deficits at the shrunk SINR,
+and the LLR mismatch of the folded receiver is absorbed by evaluating $\Dmod$ at
+$\gamma_{\mathrm{eff}}$ rather than by a separately fitted correction term.
+
+\subsection{Measured status}
+On the archived $200$-channel held-out CDL-A set with per-SNR tracking pilots
+($(M,d,K)=(64,4,8)$, UCD branch):
+\begin{center}\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+shrinkage & MAE (dB) & bias (dB) & std (dB)\\
+\midrule
+none ($\kappa{=}0$)            & 2.40 & $-2.40$ & 0.29\\
+closed form ($\kappa{=}1$)     & 0.76 & $-0.76$ & 0.39\\
+over-shrink ($\kappa{=}2$)     & 0.63 & $+0.59$ & 0.47\\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{A negative result that is itself a finding:} the exact per-stream
+posterior error variance
+$\mathrm{Var}_{k,i}=\mathbf{u}_i^H\E[\mathbf{E}_k\mathbf{B}_k\mathbf{B}_k^H
+\mathbf{E}_k^H]\mathbf{u}_i$ is the \emph{wrong} object --- substituting it
+leaves MAE $2.10/2.18$~dB (GMD/UCD) with bias $-2.10/-2.18$~dB, barely better
+than no shrinkage, because it captures only each stream's own estimation error
+and the intra-user coupling. The remaining mismatch --- inter-user leakage
+through the estimate-perturbed BD null space, the whitening's sensitivity to the
+estimate, and the folded receiver's LLR-scale error --- is precisely what the
+scalar trace ratio $\varepsilon_s$ absorbs in aggregate. The residual
+$-0.76$~dB bias is per-stream anisotropy: $\varepsilon_s$ is an average
+fractional error, while the weakest stream (which sets the threshold via
+$\lambda_{\min}$) is shrunk harder by the Wiener filter. Per-stream
+$\varepsilon_{k,i}$ is the declared follow-up.
+
+\subsection{Realization}
+Prior eigendecomposition $R_h\to\{\mathrm{eig}_j\}$:
+\code{kernels/power\_iter.cl} $+$ \code{deflate}; covariance formation:
+\code{kernels/channel\_cov.cl}; host/oracle chain:
+\code{ref/frontend.cpp}, \code{tools/frontend\_ref.py},
+\code{tools/lmmse\_ref.py}, driver \code{runtime/lmmse\_main.cpp}. The shrinkage
+\eqref{eq:shrink} is Algorithm 2 in the manuscript and is executed on the
+processing system before Algorithm 1.
+
+%==============================================================================
+\section{Comparators and Cost Accounting}
+\src{comparator.tex; experiments.tex \S``Latency, memory and offline cost''}
+%==============================================================================
+\textbf{(a) Receiver-faithful bisection.} Bracket $[a,b]$ with
+$\Delta(a)<0<\Delta(b)$ and bisect, evaluating \emph{both physical receivers} at
+every midpoint with paired symbols and noise so fresh Monte-Carlo noise does not
+move the objective. RF, BD, whitening and spectral factors are cached across
+calls, so the baseline is not charged for rebuilding the front end. This is the
+accuracy reference and the latency worst case. Cost:
+$C_{\mathrm{FE}}+(\lceil\log_2(W/\epsilon)\rceil+2)C_\Delta$ with
+$C_\Delta=C_{\mathrm{digital}}+C_{\mathrm{propagation}}
++O(BNTmM[1+(2J+1)^2])$ for $B$ repeats, $N$ symbols and replica radius $J$.
+
+\textbf{(b) Nearest-neighbour $Q$ proxy.} With $\delta_M^2=6/(M-1)$,
+\begin{equation}
+  D_Q(s)=\sum_{k,i}Q\!\Big(\sqrt{\tfrac{\delta_M^2\rho\lambda_{k,i}}{2}}\Big)
+  -\frac{dL}{L-1}\sum_k Q\!\Big(\sqrt{\tfrac{\delta_M^2\tilde u_k}{2}}\Big),
+  \label{eq:qproxy}
+\end{equation}
+bisected in $s$, with $\tilde u_k=u_{k,\mathrm{eq}}(\rho)/\eta$. Its structure is
+the high-SNR limit of the deficit model with $\Dfin,\Dmod$ replaced by a single
+$Q$-term and the Lemma 4 ratio replaced by the neighbour count $L/(L-1)$.
+Redesigning the ideal MMSE transceiver at a power-corrected SNR would give
+$u_{k,\mathrm{eq}}(\rho/\eta)$ instead, and the two differ at finite SNR. It is
+retained because it is the natural cheap rule and because its failure mode is
+instructive: \textbf{the constants are right, the operating point is not} ---
+the resulting $-0.360$~dB bias is almost pure offset (scatter $0.121$~dB) and
+does not shrink with more Monte Carlo; replacing the asymptote by the exact
+deficit removes the bias ($0.0187$~dB at the reference configuration) and
+reduces the MAE by $5.4\times$.
+
+\textbf{(c) Learned selectors.} A two-parameter log-energy regression
+$\hat\tau=a-b\cdot10\log_{10}\bar\lambda$, and a spectral attention expert:
+$T$ tokens
+$\mathbf{t}_{k,i}=[\log\sigma_{k,i},\ \log\sigma_{k,i}-\tfrac1d\sum_j
+\log\sigma_{k,j},\ \sigma_{k,i}^2/\sum_j\sigma_{k,j}^2]$, projected to width $h$,
+one multi-head self-attention block with residual normalization, attention
+pooling and a regression head; Smooth-$L_1$ loss on interpolated SVD--UCD
+crossings of the $600$ training groups, validation split selects the checkpoint,
+test split never used for fitting or early stopping. Both are configuration
+specific \emph{by construction}. Cost:
+$C_{\mathrm{FE}}+O(Tph+Th^2+T^2h)$.
+
+\textbf{Analytical predictor.} $C_{\mathrm{FE}}+O(n_{\mathrm{it}}T)$ table
+interpolations plus one offline $O(mL^2)$-point quadrature per modulation order,
+with a fixed iteration count independent of any tolerance.
+
+\subsection{Measured cost (batch one, one pinned Xeon core, reference
+configuration; shared $3.200$~ms front end excluded)}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+rule & wall clock & arithmetic & offline\\
+\midrule
+closed form alone      & $14.5~\mu$s & --- & ---\\
+deployed predictor     & $0.257$~ms  & $\approx3{,}000$ FLOPs
+                         ($400$ table interpolations over $Kd{+}K$ streams,
+                         $5$ Newton steps) & $71.1$~s quadrature / modulation
+                         order, no channels, no labels, no gradients\\
+exact-deficit root     & $0.976$~ms  & --- & ---\\
+width-32 expert        & $0.163$~ms  & $234{,}528$ MACs per forward pass &
+                         $9.79$~s training $+$ label sweep
+                         ($14.4$ core-hours of labels)\\
+receiver-faithful bisection ($0.1$~dB) & $7.383$~s & grows as
+                         $TMmM(2J{+}1)^2$ per iteration & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+Both selectors are an order of magnitude cheaper than the front end they follow;
+the decision between them is about \emph{data availability and configuration
+transfer}, not about $100~\mu$s. The costs scale differently with the system size
+that matters in practice: bisection with the receiver cost per iteration, the
+expert as $T^2h$, the analytical predictor linearly in $T$ with a fixed iteration
+count. Wall-clock ordering at $T=32$ is not a universal claim.
+
+\subsection{Accuracy against the frozen learned expert}
+On the reference configuration the frozen width-$32$ expert reaches $0.0825$~dB
+MAE against the same $1.25$-dB reference; the deployed analytical predictor
+reaches $0.0675$~dB. On the archived $200$-channel, $2.5$-dB test set the
+ordering is the same ($0.079$ vs $0.0683$~dB; regrets $0.00079$ vs
+$0.00033$~bit/s/Hz against a $192$~bit/s/Hz ceiling). Two measurements establish
+that the predictor is at the resolution of the labels themselves: the median
+model-plus-reference rate error at the predicted threshold is $0.141$~bit/s/Hz
+with median local slope $2.571$~bit/s/Hz per dB, so Proposition 1 predicts
+$0.054$~dB, which is the measured MAE; and when the reference Monte Carlo is
+increased sixteenfold the analytical MAE falls from $0.0675$ to $0.0223$~dB
+while the expert, whose labels are the coarse crossings, stays at $0.079$~dB.
+\textbf{A regressor cannot beat its labels; the deficit model has none.}
+Out of configuration the learned rules fail by $4.51$--$4.59$~dB (regression
+$4.50$--$4.60$~dB, regret $1.343$~bit/s/Hz); at $d=2$, $K=4$ both are
+structurally inapplicable (the expert's token count is fixed at $Kd=32$), while
+the analytical predictor needs no change because its inputs are physical.
+
+\subsection{Realization}
+The learned comparator (c) is fully implemented on device:
+\code{kernels/tf\_ops.cl} provides \code{tf\_dense}, \code{tf\_gelu},
+\code{tf\_add\_broadcast}, \code{tf\_mul\_mask}, \code{tf\_layernorm},
+\code{tf\_attn}, \code{tf\_pool}, \code{tf\_sign\_pack}, \code{tf\_add\_elem};
+weights are exported by \code{tools/export\_transformer.py} and driven by
+\code{runtime/transformer\_predictor.cpp} / \code{runtime/tf\_main.cpp}. The
+bisection oracle (a) consumes the measured GMI of
+\code{datapath.cl::gmi\_k}. MCS selection from GMI is
+\code{rate.cl::mcs\_select\_k} with \code{mcs\_table.clh}.
+
+%==============================================================================
+\section{Deployment Mapping (Host / PS / PL)}
+\src{appendix\_zynq.tex; algorithms.tex Algorithms 1--3}
+%==============================================================================
+The threshold is implementable on a Xilinx Zynq baseband \emph{without an RF
+front end}:
+\begin{itemize}\setlength\itemsep{1pt}
+  \item \textbf{Host} runs the Monte-Carlo channel emulator (CDL-A
+        realizations, symbols, channel and noise) and exchanges the estimated
+        channels and the precoded output over Ethernet per scheduling instant.
+  \item \textbf{Processing system} runs the per-channel algorithm in C:
+        RF--BD--whitening, per-user $d\times d$ SVD/GMD/UCD, the shrinkage
+        \eqref{eq:shrink}, the closed form \eqref{eq:closedform} and five Newton
+        steps, with \emph{no convergence loop beyond that fixed count}
+        (Algorithms 1--2).
+  \item \textbf{Programmable logic} carries the per-symbol datapath: QAM
+        mapping, the unrolled $d\le4$ THP feedback filter, the fixed-point
+        modulo fold and the precoder multiplication (Algorithm 3).
+\end{itemize}
+This mapping is the evidence for the complexity claims; \textbf{on-device
+latency, utilisation and power are not measured and are therefore not claimed}.
+Nothing in the theory depends on it.
+
+\subsection{Realization}
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{3.4cm}p{5.4cm}p{6.0cm}@{}}
+\toprule
+Manuscript role & \code{hpocl} artifact & Notes \\
+\midrule
+Algorithm 1 (threshold inference) &
+  \code{kernels/threshold\_cf.cl}, \code{ref/threshold\_cf.cpp},
+  \code{runtime/cf\_main.cpp} &
+  one work-item per scheduling instant/channel: the per-channel work is a scalar
+  root find, so channel-level parallelism is what maps to the fabric; the inner
+  quadrature is a fixed unrolled loop \\
+Algorithm 2 (CSI-aware) &
+  \code{runtime/lmmse\_main.cpp}, \code{ref/frontend.cpp},
+  \code{tools/lmmse\_ref.py} & $\varepsilon_s$ from the estimator design alone;
+  no measurement \\
+Algorithm 3 (per-symbol datapath) &
+  \code{kernels/datapath.cl} (\code{qam\_map\_k}, \code{modulo\_fold\_k},
+  \code{tx\_combine\_k}, \code{rx\_combine\_k}),
+  \code{kernels/thp\_precoder.cl} &
+  \code{thp\_precoder}: $b_k=\mathrm{mod}_\tau(x_k-\sum_{j<k}B_{kj}b_j)$
+  sequential feedback, $y=Fb$ feedforward; the feedback loop is inherently
+  serial, so one work-item owns one subcarrier and walks the $K$ streams in
+  order (the ``recurrent kernel'' pattern); \code{KMAX=16}, host refuses
+  $K>\code{KMAX}$ and NaN-fills $Y$, kernel re-tests as defence in depth and
+  writes a sentinel because an untouched $Y$ is indistinguishable from a
+  legitimate one \\
+PL build &
+  \code{scripts/build\_xclbin.sh} (passes \code{-DHPOCL\_FP32}) &
+  fp32 because the ZU49DR DSP48E2 has no FPU \\
+PS executables &
+  \code{runtime/*\_main.cpp} (\code{pipeline}, \code{chain}, \code{modem},
+  \code{decomp}, \code{frontend}, \code{rx}, \code{rate}, \code{fec},
+  \code{sched}, \code{bench}, \code{allprog}) &
+  \code{ref/pipeline.cpp} is the deployed-policy golden chain \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%==============================================================================
+\section{Verification Chain: Three Copies That Cannot Drift}
+%==============================================================================
+Every load-bearing definition exists in three synchronized copies, and the
+synchronization is enforced by scripts rather than by review:
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{3.6cm}p{3.6cm}p{3.6cm}p{3.6cm}@{}}
+\toprule
+Definition & device (OpenCL C) & host golden (C++) & oracle (\texttt{python})\\
+\midrule
+deployed threshold & \code{threshold\_cf.cl} & \code{ref/threshold\_cf.cpp} &
+  \code{tools/cf\_ref.py}\\
+fallback $\Psi$ scan & \code{psi\_scan.clh} & (same header, \code{-Ikernels}) &
+  \code{tools/cf\_ref.py::root\_u}\\
+surrogate law & \code{switch\_threshold.cl} & \code{ref/hp\_ref.cpp} & ---\\
+decompositions & \code{decomp.cl} & \code{ref/decomp.cpp} &
+  \code{tools/decomp\_ref.py}\\
+modem/datapath & \code{datapath.cl} & \code{ref/modem.cpp}, \code{ref/rx.cpp} &
+  \code{tools/datapath\_ref.py}, \code{modem\_ref.py}\\
+deficit tables & \code{deficit\_table.clh} & \code{include/deficit\_table.h} &
+  \code{tools/gen\_deficit\_table.py}\\
+Gauss--Hermite rule & \code{gh\_table.clh} & \code{include/gh\_table.h} &
+  \code{tools/gen\_gh\_table.py}, \code{check\_gh.py}\\
+\bottomrule
+\end{tabular}
+\end{center}
+Gates: \code{tools/check\_capacity.py} (host mirrors equal kernel ceilings;
+oracle constants equal \code{psi\_scan.clh}), \code{tools/check\_registry.py}
+(no \code{\#define} name shared by two kernel sources --- a silent private-array
+resize would otherwise be possible because \code{Runtime::build()} concatenates
+every \code{.cl} into one \code{clCreateProgramWithSource}),
+\code{tools/check\_deficit\_table.py} (the fp32 block is the correctly-rounded
+narrowing of the fp64 one). Production oracle for the modem:
+\code{mix\_precode/classical} (\code{bicm\_metrics}, \code{thp\_precoding}),
+asserted for $M\in\{4,16,64,256\}$. Benchmarks: \code{cf\_bench},
+\code{op\_bench}, \code{cf\_scan\_ab.py --device}.
+
+%==============================================================================
+\section{Known Gaps and Explicit Non-Claims}
+%==============================================================================
+\begin{enumerate}\setlength\itemsep{2pt}
+  \item \textbf{Surrogate $\ne$ deployed law.} \code{switch\_law.clh} contradicts
+        Corollary 1 in four documented ways (Section VI). It must not be read as
+        a special case of the paper's law.
+  \item \textbf{fp32 versus fp64 can decide differently.} On a rank-deficient
+        spectrum the two dead bands diverge: \code{zero2\_M64\_d2\_UCD}, whose
+        only positive $\Psi$ excursion peaks at $+5.4\times10^{-5}$, is
+        flag $1$ / $40.50$~dB in fp64 and flag $2$ / $+\infty$ in fp32
+        (\code{tools/cf\_scan\_ab.py --device}). ``Measured by \code{cf\_bench}''
+        is true for $\tau$ on well-conditioned channels and \emph{vacuous} for
+        the band itself, because \code{cf\_bench} skips every near-flat channel
+        before comparing kernel flags.
+  \item \textbf{Capacity ceilings.} Datapath: $m$ even, $2\le m\le8$, so
+        $M\le256$ (owned in one place, \code{runtime/hpocl\_runtime.cpp::
+        dp\_dims\_ok}). Threshold: $M\le2500$ via
+        $5\lceil L/2\rceil\le\code{MAXD}=128$; $M=4096$ rejected with flag $4$.
+        \code{MAXT=MAXK=64}, \code{KMAX=16}.
+  \item \textbf{Max-log LLR is not the default.} The stabilized form computes
+        the max-log LLR $(d^2_{\min,0}-d^2_{\min,1})/n_0$ as its first term and
+        then adds the log-sum-exp correction; a PL build may drop the correction
+        to spend no transcendentals, but the paper's receiver-aware rate bound
+        \emph{is} a logsumexp (\code{docs/modem\_datapath\_audit.md},
+        \code{docs/maxlog\_mode.patch}).
+  \item \textbf{Model scope.} The model assumes the folded receiver's replica
+        radius, the matched bit metric and the waveform calibration of the
+        implemented chain. A receiver with a different LLR scaling or a different
+        modulo radius changes $\Dmod$ and must be \emph{re-tabulated} --- a
+        one-off offline quadrature, not a refit, but not free
+        (\code{ap:pn:scope}).
+  \item \textbf{Ill-conditioned $d=2$.} $7/100$ channels fall back to the grid
+        scan; max threshold error $4.12$~dB while the regret stays at
+        $0.00069$~bit/s/Hz. Both metrics must be reported together.
+  \item \textbf{Unequal power is out of scope.} At $M{=}256$ it is worth
+        $2.15$~bits per user at high SNR; Proposition 3 is scoped to the equal
+        per-stream power the chain allocates.
+  \item \textbf{On-device cost is unmeasured.} No latency, utilisation or power
+        numbers are claimed for the Zynq mapping.
+  \item \textbf{Per-stream anisotropy.} The residual $-0.76$~dB bias under
+        LMMSE is the declared follow-up (per-stream $\varepsilon_{k,i}$).
+\end{enumerate}
+
+%==============================================================================
+\section{One-Page Theorem Inventory}
+%==============================================================================
+\begin{center}\footnotesize
+\begin{tabular}{@{}p{2.5cm}p{6.2cm}p{2.4cm}p{3.4cm}@{}}
+\toprule
+Result & Statement (condensed) & Proof & Realized by\\
+\midrule
+Lemma 2 & $\prod_i(1+u_{k,i})=\prod_i(1+\rho\lambda_{k,i})$;
+  $u_{k,\mathrm{eq}}=[\prod_i(1+\rho\lambda_{k,i})]^{1/d}-1$ &
+  ap:proofs & \code{decomp.cl::ucd\_k}\\
+Lemma 3 & folded stream carries $M/(M-1)$ power per axis; average $=\eta$ &
+  ap:pn:eta & \code{thp\_precoder.cl}, \code{datapath.cl}\\
+Lemma 4 & $D_{\mathrm{axis}}=n_{\mathrm{nb}}\frac{\pi}{\ln2}Q(t)(1{+}O(t^{-2}))$;
+  $C_{\mathrm{mod}}/C_{\mathrm{fin}}=L/(L-1)$ & ap:pn:coeff, ap:pn:rigor &
+  \code{deficit\_table.clh} tail branch\\
+Lemma 5 & $\tilde\lambda=\hat\lambda/(1+\rho\hat\lambda\varepsilon_s)$ &
+  ap:pn:csi & \code{power\_iter.cl}, \code{ref/frontend.cpp}\\
+Prop 1 & $|\widetilde\tau-\tau|\le E_R/c$ (MVT) & inline &
+  \code{tools/cf\_ref.py} diagnostics\\
+Prop 2 & $u_{k,\mathrm{eq}}\ge\rho g_k\ge\rho\min_i\lambda_{k,i}$;
+  $R_{\mathrm{THP}}\ge R_{\mathrm{SVD}}$ at high SNR & inline + ap:pn:highsnr &
+  \code{decomp.cl}\\
+Prop 3 & (a) product invariants; (b) worst-stream optimality at every SNR;
+  (c) convexity $\Rightarrow$ sum-payload optimality; (d) UCD $\succ$ GMD;
+  (e) Jensen reverses below $\gamma_{\mathrm{cvx}}(M)$ &
+  inline (a,b) + ap:pn:optimal (c--e) & family members in \code{decomp.cl}\\
+Prop 4 & concave regime $\Rightarrow$ SVD optimal; nearest-neighbour regime
+  $\Rightarrow$ uniform optimal (Schur argument) & inline & ---\\
+Thm 1 & unique root of $\Phi$; $\tau=10\log_{10}(4T(M-1)u^\ast/6)$; closed form
+  \eqref{eq:closedform} & ap:pn:thm1, ap:pn:closedform &
+  \code{threshold\_cf.cl}\\
+Cor 1 & scaling $10\log_{10}(M-1)$, $10\log_{10}T$; $N_t,N_{\mathrm{RF}}$ only
+  via $\lambda_{\min},g_{\min}$ & ap:pn:corollaries &
+  \emph{violated by} \code{switch\_law.clh}\\
+Cor 2 & $|\hat\tau-\tau|\le E_R/c$; regret $\le\tfrac12 p_{\max}c(\hat\tau-\tau)^2$ &
+  ap:pn:corollaries & \code{tools/exp\_threshold\_policy.py}\\
+Cor 3 & closed form on the shrunk spectrum is the imperfect-CSI threshold &
+  ap:pn:csi & \code{runtime/lmmse\_main.cpp}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

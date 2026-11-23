@@ -67,14 +67,6 @@ class BaselineInitialization:
     receiver_eval: ReceiverAverageEvaluation
 
 
-@dataclass(frozen=True)
-class FrozenAnalogState:
-    projectors: tuple[torch.Tensor, ...]
-    q_chains: tuple[torch.Tensor, ...]
-    noise_cholesky: tuple[torch.Tensor, ...]
-    noise_std: tuple[torch.Tensor, ...]
-
-
 class JointFixedReceiverSoftObjective:
     def __init__(
         self,
@@ -207,36 +199,15 @@ class JointFixedReceiverSoftObjective:
         noise_variance = torch.clamp(torch.real(torch.diagonal(noise_cov)), min=1e-12)
         return torch.sqrt(noise_variance)
 
-    def _current_ucd_receiver_chains(
-        self,
-        f_rf: torch.Tensor,
-    ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
-        current_chain = self.env.build_structured_digital_chain(
-            user_channels=self.user_channels,
-            f_rf=f_rf.detach().cpu().numpy(),
-            snr_per_stream=self.snr_per_stream,
-            strategy="ucd",
-        )
-        current_q_chains = [
-            torch.as_tensor(chain, dtype=self.complex_dtype, device=self.device)
-            for chain in current_chain.q_chains
-        ]
-        current_noise_cholesky = [self._noise_cholesky_from_q(q_chain) for q_chain in current_q_chains]
-        current_noise_std = [self._noise_std_from_q(q_chain) for q_chain in current_q_chains]
-        return current_q_chains, current_noise_cholesky, current_noise_std
-
     def projector_blocks(
         self,
         f_rf: torch.Tensor,
         digital_blocks: list[torch.Tensor],
-        fixed_projectors: tuple[torch.Tensor, ...] | None = None,
     ) -> tuple[list[torch.Tensor], torch.Tensor, list[torch.Tensor]]:
         effective_channels = [channel @ f_rf for channel in self.channel_tensors]
         projected_blocks = []
         for user_idx in range(self.env.num_users):
-            if fixed_projectors is not None:
-                projector = fixed_projectors[user_idx]
-            elif self.env.num_users == 1:
+            if self.env.num_users == 1:
                 projector = self.eye_rf
             else:
                 interference_stack = torch.cat(
@@ -261,50 +232,10 @@ class JointFixedReceiverSoftObjective:
         self,
         theta: torch.Tensor,
         digital_blocks: list[torch.Tensor],
-        frozen_analog_state: FrozenAnalogState | None = None,
     ) -> tuple[torch.Tensor, list[torch.Tensor], torch.Tensor, list[torch.Tensor]]:
         f_rf = torch.exp(1j * theta) / self.sqrt_nt
-        fixed_projectors = None if frozen_analog_state is None else frozen_analog_state.projectors
-        projected_blocks, f_bb, effective_channels = self.projector_blocks(
-            f_rf, digital_blocks, fixed_projectors=fixed_projectors
-        )
+        projected_blocks, f_bb, effective_channels = self.projector_blocks(f_rf, digital_blocks)
         return f_rf, projected_blocks, f_bb, effective_channels
-
-    def capture_frozen_analog_state(
-        self,
-        theta: torch.Tensor,
-    ) -> FrozenAnalogState:
-        with torch.no_grad():
-            f_rf = torch.exp(1j * theta) / self.sqrt_nt
-            effective_channels = [channel @ f_rf for channel in self.channel_tensors]
-            projectors = []
-            for user_idx in range(self.env.num_users):
-                if self.env.num_users == 1:
-                    projector = self.eye_rf
-                else:
-                    interference_stack = torch.cat(
-                        [effective_channels[idx] for idx in range(self.env.num_users) if idx != user_idx],
-                        dim=0,
-                    )
-                    projector = self.eye_rf - torch.linalg.pinv(interference_stack) @ interference_stack
-                projectors.append(projector.detach().clone())
-
-            if self.strategy == "ucd":
-                q_chains, noise_cholesky, noise_std = self._current_ucd_receiver_chains(f_rf)
-                q_snapshot = tuple(chain.detach().clone() for chain in q_chains)
-                chol_snapshot = tuple(chain.detach().clone() for chain in noise_cholesky)
-                std_snapshot = tuple(chain.detach().clone() for chain in noise_std)
-            else:
-                q_snapshot = ()
-                chol_snapshot = ()
-                std_snapshot = ()
-
-        return FrozenAnalogState(
-            projectors=tuple(projectors),
-            q_chains=q_snapshot,
-            noise_cholesky=chol_snapshot,
-            noise_std=std_snapshot,
-        )
 
     def _thp_precoded_symbols_batch(
         self,
@@ -475,12 +406,10 @@ class JointFixedReceiverSoftObjective:
         theta: torch.Tensor,
         digital_blocks: list[torch.Tensor],
         soft_temperature: float = 1.0,
-        frozen_analog_state: FrozenAnalogState | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         f_rf, projected_blocks, f_bb, effective_channels = self.build_precoder(
             theta,
             digital_blocks,
-            frozen_analog_state=frozen_analog_state,
         )
         effective_stack = torch.stack(effective_channels, dim=0)
         projected_stack = torch.stack(projected_blocks, dim=0)
@@ -606,14 +535,12 @@ class JointFixedReceiverSoftObjective:
         theta: torch.Tensor,
         digital_blocks: list[torch.Tensor],
         soft_temperature: float = 1.0,
-        frozen_analog_state: FrozenAnalogState | None = None,
     ) -> tuple[SoftRateAverageEvaluation, np.ndarray, np.ndarray]:
         with torch.no_grad():
             mean_rate, std_rate, user_rates, f_rf, f_bb = self.compute_metrics(
                 theta,
                 digital_blocks,
                 soft_temperature=soft_temperature,
-                frozen_analog_state=frozen_analog_state,
             )
         return (
             SoftRateAverageEvaluation(
@@ -774,8 +701,6 @@ def _run_joint_ao_from_initialization(
     final_temperature: float,
     selection_temperature: float,
     grad_clip_norm: float | None,
-    freeze_projector_during_analog: bool = True,
-    return_best_selection: bool = True,
     debug: bool = False,
 ) -> tuple[
     SoftRateAverageEvaluation,
@@ -858,11 +783,6 @@ def _run_joint_ao_from_initialization(
                     }
                 )
 
-        frozen_analog_state = (
-            objective.capture_frozen_analog_state(theta_param)
-            if freeze_projector_during_analog
-            else None
-        )
         optimizer_theta = torch.optim.Adam([theta_param], lr=analog_lr)
         for analog_idx in range(analog_steps):
             optimizer_theta.zero_grad(set_to_none=True)
@@ -870,7 +790,6 @@ def _run_joint_ao_from_initialization(
                 theta_param,
                 digital_params,
                 soft_temperature=train_temperature,
-                frozen_analog_state=frozen_analog_state,
             )
             loss = -mean_rate
             loss.backward()
@@ -883,7 +802,6 @@ def _run_joint_ao_from_initialization(
                     theta_param,
                     [param.detach() for param in digital_params],
                     soft_temperature=selection_temperature,
-                    frozen_analog_state=frozen_analog_state,
                 )
             if grad_clip_norm is not None:
                 torch.nn.utils.clip_grad_norm_([theta_param], grad_clip_norm)
@@ -896,7 +814,6 @@ def _run_joint_ao_from_initialization(
                     theta_param,
                     [param.detach() for param in digital_params],
                     soft_temperature=selection_temperature,
-                    frozen_analog_state=frozen_analog_state,
                 )
             f_rf_step_delta = float(np.linalg.norm(post_f_rf_eval - pre_f_rf_eval))
             f_bb_step_delta = float(np.linalg.norm(post_f_bb_eval - pre_f_bb_eval))
@@ -932,16 +849,9 @@ def _run_joint_ao_from_initialization(
             best_theta = theta_param.detach().clone()
             best_digital = [param.detach().clone() for param in digital_params]
 
-    if return_best_selection:
-        final_theta = best_theta
-        final_digital = best_digital
-    else:
-        final_theta = theta_param.detach().clone()
-        final_digital = [param.detach().clone() for param in digital_params]
-
     optimized_soft_train_eval, optimized_f_rf, optimized_f_bb = objective.evaluate(
-        final_theta,
-        final_digital,
+        best_theta,
+        best_digital,
         soft_temperature=selection_temperature,
     )
     if objective.strategy == "svd":
@@ -1007,8 +917,6 @@ def optimize_soft_joint_ao(
     initial_f_bb: np.ndarray | None = None,
     debug: bool = False,
     labeling: str = "gray_standard",
-    freeze_projector_during_analog: bool = False,
-    return_best_selection: bool = False,
 ) -> SoftJointAOResult:
     if final_temperature is None:
         final_temperature = initial_temperature
@@ -1103,8 +1011,6 @@ def optimize_soft_joint_ao(
         final_temperature=final_temperature,
         selection_temperature=selection_temperature,
         grad_clip_norm=grad_clip_norm,
-        freeze_projector_during_analog=freeze_projector_during_analog,
-        return_best_selection=return_best_selection,
         debug=debug,
     )
 

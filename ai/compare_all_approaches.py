@@ -1,6 +1,9 @@
 """
 Compare multiple AI threshold-selection approaches on the existing dataset.
 
+One-off 2026-06 selection bake-off: approach 2 (unified threshold regression) won and became the
+mainline; kept only so that verdict stays reproducible.
+
 Approaches tested:
   1. Per-config Threshold Regression (current baseline — train_threshold_per_config.py)
   2. Unified Threshold Regression (single model, config-conditioned — current mainline)
@@ -33,7 +36,7 @@ for extra_path in (ROOT, CLASSICAL_DIR):
     if text not in sys.path:
         sys.path.insert(0, text)
 
-from learn_svd_ucd_threshold import (
+from ai.learn_svd_ucd_threshold import (
     ThresholdSample,
     SystemConfig,
     config_from_features,
@@ -632,12 +635,12 @@ def _print_metrics(label: str, m: dict):
 
 def parse_args():
     p = argparse.ArgumentParser(description="Compare threshold-selection approaches")
-    p.add_argument("--dataset", type=str,
-                   default="C:/Users/27147/Desktop/mix_precode/classical/results/channel_pool_248_mainline_v2_threshold/pool248_mainline_v2_thr_dataset.npz")
-    p.add_argument("--per-config-dir", type=str,
-                   default="C:/Users/27147/Desktop/mix_precode/ai/results/per_config_pool248_mainline_v2")
-    p.add_argument("--out-dir", type=str,
-                   default="C:/Users/27147/Desktop/mix_precode/ai/results/approach_comparison")
+    p.add_argument("--dataset", type=str, required=True,
+                   help="Threshold dataset .npz from generate_threshold_dataset_from_channel_pool.")
+    p.add_argument("--per-config-dir", type=str, required=True,
+                   help="Per-config expert dir from train_threshold_per_config (approach 1 baseline).")
+    p.add_argument("--out-dir", type=str, required=True,
+                   help="Destination for approach_comparison.json (created if absent).")
     p.add_argument("--d-model", type=int, default=64)
     p.add_argument("--num-heads", type=int, default=4)
     p.add_argument("--num-layers", type=int, default=2)

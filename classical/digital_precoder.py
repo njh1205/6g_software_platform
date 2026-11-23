@@ -14,12 +14,6 @@ def qr_with_positive_diagonal(channel_block: np.ndarray) -> np.ndarray:
     return np.diag(phase) @ r_factor
 
 
-def build_fd_svd_precoder(channel: np.ndarray, num_streams: int) -> np.ndarray:
-    """?????fd svd precoder?"""
-    _, _, vh_channel = svd(channel, full_matrices=False)
-    return vh_channel.conj().T[:, :num_streams]
-
-
 @dataclass(frozen=True)
 class UCDTransceiverBlock:
     p_ucd: np.ndarray

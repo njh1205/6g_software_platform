@@ -1,0 +1,1350 @@
+% =============================================================================
+%  theory_threshold_bounds.tex
+%  Three rigorous error/interval results for the deployed SVD/THP switching
+%  threshold: (1) table-interpolation error -> required grid size,
+%  (2) safeguarded-Newton explicit error bound -> why n_it = 5,
+%  (3) finite-SNR threshold interval from two-sided deficit envelopes.
+%
+%  DROP-IN USAGE
+%    \input{theory_threshold_bounds}
+%  into an IEEEtran body that has ALREADY loaded amsmath, amssymb, amsthm and
+%  declared \newtheorem{lemma}, \newtheorem{proposition}, \newtheorem{corollary}
+%  (as tvt_long/main.tex does).  This file contains NO \documentclass, NO
+%  \usepackage, NO new theorem environment and NO counter manipulation.  The
+%  only macros it defines are guarded by \providecommand so that they cannot
+%  clash with the host preamble or with theory_opencl_framework.tex.
+%  Environments actually used (8): lemma, proposition, corollary, proof,
+%  equation, equation*, itemize, enumerate --- all standard amsmath/amsthm.
+%  No tabular, no figure, no algorithm float, no bibitem.
+%  No \ref/\eqref to labels outside this file is used, so the file compiles
+%  standalone-in-host even if the host renames its own labels.
+%
+%  MACROS FROM gen_numbers.tex USED BELOW --- exactly these 16, each
+%  grep-verified to be \newcommand'd in gen_numbers.tex:
+%    \AnalyticFlops \BrentMaeMain \BrentMaeWorst \CfMaeA \CfMaeB \ERMain
+%    \ERcMain \FallbackCount \FallbackTotal \FastMs \FastVsBrent \FlatGap
+%    \NewtonLookups \SlopeDTwo \SlopeMain \TableBuildS
+%  If the host body does not \input gen_numbers.tex, these 16 names are the
+%  complete list to define.
+%  WARNING: in the archived gen_numbers.tex the value of \FastVsBrent is the
+%  literal string "n/a"; wherever it is used below the same quantity is also
+%  quoted as the 1.5e-3 dB figure printed in tvt_long/appendices.tex
+%  (subsection "Closed form and its refinement"), so nothing depends on the
+%  macro being regenerated.
+%
+%  SOURCES OF EVERY NON-FORMULA NUMBER QUOTED IN THE PROSE (no value invented)
+%   [N1] tvt_long/appendices.tex, ap:pn:closedform, paragraph "Table
+%        representation": 1600-point uniform log-gamma grid; relative deviation
+%        1.1e-6 at gamma=0.5, 7.3e-6 at gamma=50, 7.6e-5 at gamma=500; the
+%        crossing region of every configuration studied lies in gamma in [3,400].
+%   [N2] tvt_long/appendices.tex, ap:pn:coeff, paragraph "Why the Q proxy is
+%        biased": at the crossing t ranges over 1.5--4 and the measured D/Q is
+%        11.5--15 against the limit 15.85 (8--27% below the asymptote).
+%   [N3] tvt_long/appendices.tex, ap:pn:rigor: -0.11% offset of C_mod from
+%        4pi/ln2 at t ~= 37, equal to (1/2)J(3/2)/(J(1/2)t^2) = 1.2e-3.
+%   [N4] tvt_long/appendices.tex, ap:pn:closedform "Refinement": 1.5e-3 dB
+%        maximum agreement with a bracketed Brent root over 200 channels at
+%        (M,d,K)=(64,4,8) with five iterations; three iterations give
+%        0.077--0.083 dB versus 0.063--0.068 dB.
+%   [N5] tvt_long/appendices.tex, ap:pn:quadrature "Validation": a 1e-3
+%        relative deficit error is a 4e-4 dB threshold error at the measured
+%        slope of 2.6 bit/s/Hz per dB.
+%   [N6] tvt_long/sections/algorithms.tex, Algorithm 1: bracket
+%        [u*_0/4, 4u*_0], n_it = 5, flat-spectrum fallback line 4.
+%   [C1] experiments/gen_sweep/deficit_model.py, class FastDeficit: n=1600,
+%        gmin=1e-4, gmax=4*700/delta_M^2, log D and dlogD/dloggamma stored on
+%        the same uniform log-gamma grid, analytic tail C*Q(t) appended beyond
+%        the quadrature range.  (Read for the grid definition only; no numeric
+%        claim below relies on it beyond gamma_min, gamma_max, N.)
+%   [C2] experiments/gen_sweep/threshold_predictors.py, FastAnalyticThreshold
+%        .root_fast / ._gap_fast: the safeguarded Newton loop whose invariant is
+%        proved in Proposition~\ref{prop:newton}.
+%   [C3] classical/compare_hybrid_svd_gmd_ucd.py, function
+%        _gaussian_sum_rate_from_user_rho and the CSV column gaussian_ub:
+%        gaussian_ub = sum_k sum_i log2(1 + rho*|r_ii|^2) of the PARALLEL (svd)
+%        chain with rho = snr_per_stream.  Used in Lemma~\ref{lem:gmicap}.
+%   [C4] Measured by the author from the archived CSVs (13 files under
+%        mix_precode/results_generalization/ and mix_precode/mainline_rates_perfect/,
+%        169 SNR rows carrying a gaussian_ub column): the inequalities
+%        svd <= gaussian_ub, gmd <= gaussian_ub and ucd <= gaussian_ub hold in
+%        all 169 rows, zero violations.  Quoted as an empirical consistency
+%        check of Lemma~\ref{lem:gmicap}, not as a proof.
+%
+%  SELF-CHECK NUMBERS (computed by the author with the repository's own
+%  quadrature; kept in comments so that no untraceable number enters the
+%  manuscript text; recipes are in the last subsection):
+%   - sup_{gamma in [3,400]} |d^2 logD / d(log gamma)^2| = 38.4 (M=16),
+%     9.21 (M=64), 2.37 (M=256), versus delta_M^2*400/4 = 40, 9.52, 2.35.
+%   - on a synthetic K=8, d=4, M=64 spectrum: kappa*u* (Newton-Kantorovich
+%     constant times the root) = 0.75 measured on a +/-10% neighbourhood of the
+%     root versus 0.741 predicted by the closed estimate of
+%     Lemma~\ref{lem:phiprime}(c); the 5-step safeguarded loop of [C2] drives
+%     the relative error 4.3e-1 -> 9.7e-2 -> 5.2e-3 -> 1.5e-5 -> 1.2e-10 ->
+%     2.2e-16 with zero bisection steps.
+% =============================================================================
+
+\providecommand{\Dfin}{D^{\mathrm{fin}}_M}
+\providecommand{\Dmod}{D^{\mathrm{mod}}_M}
+\providecommand{\E}{\mathbb{E}}
+
+\section{Rigorous Error Bounds for the Deployed Threshold}
+\label{sec:bounds}
+
+The predictor deployed in Algorithm~1 of the main text is not the exact root of
+the exact crossing equation: it is the root of a \emph{tabulated} crossing
+equation, found by a \emph{fixed number} of safeguarded Newton steps, and it is
+usually reported next to a \emph{high-SNR} closed form.  Each of those three
+gaps is bounded here.  Lemma~\ref{lem:tabinterp} converts the table's grid
+spacing into a threshold error in dB and inverts the result into an explicit
+lower bound on the number of grid points; Proposition~\ref{prop:newton} gives
+the safeguarded iteration a Newton--Kantorovich error bound together with the
+global invariant that makes it unable to diverge, and turns the informal
+``three orders of magnitude in five steps'' into a checkable inequality;
+Proposition~\ref{prop:tauinterval} replaces the $\gamma\to\infty$ asymptotics by
+two-sided deficit envelopes that are valid on the whole positive SNR axis and
+returns the threshold as an interval of explicit width.  All three results are
+stated for the same objects, with the same constants, and each identifies the
+configuration in which it degenerates.
+
+\subsection{Objects, notation and standing assumptions}
+\label{subsec:notation}
+
+The recap below fixes notation locally so that this section can be read on its
+own; every object is the one used in the body of the paper.
+
+There are $K$ users with $d$ streams each, $T=Kd$, a square Gray constellation
+of order $M=2^m$, $L=\sqrt M$, spacing $\delta_M^2=6/(M-1)$, and per-stream
+reference SNR $\rho=\gamma_{\mathrm{tot}}/T$.  The reduced channel of user $k$
+has squared singular values $\lambda_{k,1}\ge\cdots\ge\lambda_{k,d}$, geometric
+mean $g_k=(\prod_i\lambda_{k,i})^{1/d}$, and the folded branch carries the
+waveform-power factor
+\begin{equation}
+ \eta=1+\frac{d-1}{d(M-1)},\qquad
+ \tilde g_k=\frac{g_k}{\eta}.
+ \label{eq:bnd-eta}
+\end{equation}
+The decision variable is
+\begin{equation}
+ u=\frac{\delta_M^2\rho}{4}\quad\Longleftrightarrow\quad
+ \rho=\frac{4u}{\delta_M^2}=\frac{4u(M-1)}{6},
+ \label{eq:bnd-u}
+\end{equation}
+so that the per-stream SNRs of the two branches are
+\begin{equation}
+ \gamma_{k,i}(u)=\rho\lambda_{k,i}=\frac{4u\lambda_{k,i}}{\delta_M^2},
+ \qquad
+ \gamma^{\mathrm{mod}}_k(u)=\rho\tilde g_k(u),
+ \label{eq:bnd-gammas}
+\end{equation}
+with $\tilde g_k=g_k/\eta$ for GMD and
+$\tilde g_k(u)=\rho^{-1}\big[\big(\prod_i(1+\rho\lambda_{k,i})\big)^{1/d}-1\big]/\eta$
+for the MMSE-feedback branch.  Writing
+$t(\gamma)=\delta_M\sqrt{\gamma/2}$ for the normalised decision distance, the
+three identities used repeatedly below are
+\begin{equation}
+ t_{k,i}^2=2u\lambda_{k,i},\qquad
+ \big(t^{\mathrm{mod}}_k\big)^2=2u\tilde g_k(u),\qquad
+ \frac{d\log\gamma_{k,i}}{d\log u}=1 .
+ \label{eq:bnd-t}
+\end{equation}
+The exact crossing equation and the threshold are
+\begin{equation}
+ \Phi(u)=\sum_{k,i}\Dfin\!\big(\gamma_{k,i}(u)\big)
+ -d\sum_k\Dmod\!\big(\gamma^{\mathrm{mod}}_k(u)\big),
+ \qquad
+ \Phi(u^\ast)=0,
+ \qquad
+ \tau=10\log_{10}\!\frac{4T(M-1)u^\ast}{6}.
+ \label{eq:bnd-phi}
+\end{equation}
+The dominant-term closed form, its denominator and its numerator are
+\begin{equation}
+ u^\ast_0=\frac{\nu}{\beta},\qquad
+ \beta=\frac{g_{\min}}{\eta}-\lambda_{\min}>0,\qquad
+ \nu=\ln\frac{d\,C_{\mathrm{mod}}}{\mu_\lambda C_{\mathrm{fin}}}
+ -\frac12\ln\frac{g_{\min}}{\eta\lambda_{\min}},
+ \label{eq:bnd-cf}
+\end{equation}
+with $\lambda_{\min}=\min_{k,i}\lambda_{k,i}$ (multiplicity $\mu_\lambda$),
+$g_{\min}=\min_k g_k$, $C_{\mathrm{mod}}=4\pi/\ln2$ and
+$C_{\mathrm{fin}}=C_{\mathrm{mod}}(L-1)/L$.  The deployed bracket and iteration
+count are
+\begin{equation}
+ \mathcal B_0=\Big[\frac{u^\ast_0}{4},\,4u^\ast_0\Big],\qquad
+ W_0=\frac{15}{4}u^\ast_0,\qquad n_{\mathrm{it}}=5,
+ \label{eq:bnd-bracket}
+\end{equation}
+and the online table stores $\log D$ and $d\log D/d\log\gamma$ on a uniform
+$\log\gamma$ grid of $N=1600$ points per modulation order and branch, over
+$[\gamma_{\min},\gamma_{\max}]$, with the analytic tail $C\,Q(t)$ beyond
+$\gamma_{\max}$ [N1, C1]; the grid spacing is
+\begin{equation}
+ \Delta=\frac{\log\gamma_{\max}-\log\gamma_{\min}}{N-1},
+ \qquad
+ \Lambda=\log\frac{\gamma_{\max}}{\gamma_{\min}}=(N-1)\Delta .
+ \label{eq:bnd-delta}
+\end{equation}
+Hats denote table-based quantities: $\widehat D$, $\widehat\mu$,
+$\widehat\Phi$, $\widehat u$, $\widehat\tau$.  Finally
+\begin{equation}
+ \mu(\gamma)=\frac{d\log D}{d\log\gamma},\qquad
+ \psi_k=\frac{d\log\tilde g_k}{d\log\rho}\ge0,\qquad
+ A(u)=\sum_{k,i}\Dfin(\gamma_{k,i}(u)),
+ \label{eq:bnd-mu}
+\end{equation}
+where $\psi_k=0$ for GMD and $\psi_k>0$ for the MMSE-feedback branch; at the
+root the two branch deficits coincide,
+$A(u^\ast)=d\sum_k\Dmod(\gamma^{\mathrm{mod}}_k)=S(u^\ast)/2$ with
+$S$ defined in Lemma~\ref{lem:tabinterp}(d).  The deficit-weighted means are
+\begin{equation}
+ \bar\lambda(u)=\frac{\sum_{k,i}\lambda_{k,i}\Dfin(\gamma_{k,i})}
+ {\sum_{k,i}\Dfin(\gamma_{k,i})},
+ \qquad
+ \bar g(u)=\frac{d\sum_k\tilde g_k(1+\psi_k)\Dmod(\gamma^{\mathrm{mod}}_k)}
+ {d\sum_k\Dmod(\gamma^{\mathrm{mod}}_k)}.
+ \label{eq:bnd-means}
+\end{equation}
+
+\smallskip
+\noindent\textbf{Standing assumptions.}  Each is either proved in the existing
+appendices of the paper, measurable from the tables, or explicitly flagged.
+
+\begin{itemize}\setlength\itemsep{3pt}
+\item[\textbf{(A1)}] \emph{Regularity and positivity.}  For each branch
+  $b\in\{\mathrm{fin},\mathrm{mod}\}$, $D^b_M\in C^2(0,\infty)$,
+  $0<D^b_M(\gamma)<m$, $D^b_M$ is strictly decreasing, and $\log D^b_M\in C^2$
+  on every closed grid interval.  Justification: $D^b_M$ is a sum of
+  non-negative per-event bit losses evaluated by a smooth quadrature, and
+  $\Phi\in C^1(0,\infty)$ is proved in the existing Appendix (proof of
+  Theorem~1, ``Regularity''); $D<m$ because the bit-metric GMI is positive.
+\item[\textbf{(A2)}] \emph{Bounded log-curvature on the operating range.}
+  $\Gamma_{\mathrm{op}}=[\gamma_{\mathrm{lo}},\gamma_{\mathrm{hi}}]\subset
+  [\gamma_{\min},\gamma_{\max}]$ and
+  \begin{equation}
+   B_{\mathrm{op}}=\max_{b\in\{\mathrm{fin},\mathrm{mod}\}}\;
+   \sup_{\gamma\in\Gamma_{\mathrm{op}}}
+   \Big|\frac{d^2\log D^b_M}{d(\log\gamma)^2}\Big|<\infty .
+   \label{eq:bnd-bop}
+  \end{equation}
+  Equation \eqref{eq:bnd-logcurv} of Lemma~\ref{lem:phiprime} gives the
+  derived tail value
+  $B(\gamma)=t^2/2+O(t^{-2})=\delta_M^2\gamma/4+O(t^{-2})$, hence the working
+  estimate $B_{\mathrm{op}}\le\delta_M^2\gamma_{\mathrm{hi}}/4+1$; the crossing
+  region of every configuration studied lies in $\gamma\in[3,400]$ [N1], so
+  $\gamma_{\mathrm{hi}}=400$ is the value to use unless a configuration is
+  measured to cross higher.
+\item[\textbf{(A3)}] \emph{Single crossing on the operating interval.}
+  $\mathcal U=[u_a,u_b]$ contains $u^\ast$, $\Phi\in C^1(\mathcal U)$,
+  $\Phi(u_a)<0<\Phi(u_b)$ and $\Phi'(u)\ge c>0$ on $\mathcal U$.  This is
+  precisely the scope claimed by Theorem~1 of the main text (uniqueness on the
+  operating interval, not globally); Lemma~\ref{lem:phiprime}(c) supplies the
+  estimate $c\approx A(u^\ast)\,\beta$.
+\item[\textbf{(A4)}] \emph{Spectral separation.}  $\beta=g_{\min}/\eta-
+  \lambda_{\min}>0$.  When (A4) fails the closed form \eqref{eq:bnd-cf} is
+  undefined and Algorithm~1 line~4 switches to the geometric-scan fallback;
+  Proposition~\ref{prop:tauinterval}(d) states how the interval degenerates in
+  that case.
+\item[\textbf{(A5)}] \emph{Two-sided deficit envelopes.}  There are
+  $t_0>0$, $\varepsilon_+,\varepsilon_-\colon[t_0,\infty)\to[0,\infty)$
+  non-increasing with $\varepsilon_\pm(t)=O(t^{-2})$ such that for every
+  $t\ge t_0$ and every branch,
+  \begin{equation}
+   C_b\,Q(t)\big(1-\varepsilon_-(t)\big)\;\le\;D^b_M(\gamma)\;\le\;
+   \min\big\{m,\;C_b\,Q(t)\big(1+\varepsilon_+(t)\big)\big\},
+   \qquad t=t(\gamma),
+   \label{eq:bnd-envelope}
+  \end{equation}
+  with $C_{\mathrm{fin}}=C_{\mathrm{mod}}(L-1)/L$ and
+  $C_{\mathrm{mod}}=4\pi/\ln2$.  The upper member is Lemma~4 of the main text
+  with the remainder made two-sided; the lower member is the nearest-neighbour
+  sub-sum, which is legitimate because the deficit quadrature accumulates a sum
+  of non-negative per-event losses, so dropping every competitor beyond the
+  nearest opposite-bit neighbour can only decrease it.  The rate
+  $\varepsilon_\pm(t)=O(t^{-2})$ is the explicit remainder of the existing
+  Appendix (``Rate of the remainder''), which also identifies its leading
+  coefficient as $\tfrac12J(3/2)/J(1/2)$ [N3].  Values of $t_0$,
+  $\sup\varepsilon_\pm$ at a given $t$ are read off the same quadrature; the
+  measurement quoted in [N2] is that at $t\in[1.5,4]$ the ratio $D/Q$ is
+  $8$--$27\%$ below $C_{\mathrm{fin}}$, i.e.\ $\varepsilon_-$ is of order
+  $10^{-1}$ there, not of order $10^{-3}$.
+\item[\textbf{(A6)}] \emph{Table representation.}  $\widehat D(\gamma)
+  =\exp\big(I_\Delta[\log D](\log\gamma)\big)$ with $I_\Delta$ the
+  piecewise-linear interpolant on the grid \eqref{eq:bnd-delta}, and
+  $\widehat\mu(\gamma)=I_\Delta[\,d\log D/d\log\gamma\,](\log\gamma)$, for
+  $\gamma\in[\gamma_{\min},\gamma_{\max}]$; for $\gamma>\gamma_{\max}$,
+  $\widehat D(\gamma)=C_bQ(t(\gamma))$ [C1].
+\end{itemize}
+
+\subsection{Two supporting identities}
+\label{subsec:support}
+
+\begin{lemma}[Bit-metric capacity cap and its code counterpart]
+\label{lem:gmicap}
+\emph{Let a stream be $y=\sqrt\gamma\,x+n$, $n\sim\mathcal{CN}(0,1)$,
+$\E|x|^2\le1$, with input bits $b(x)=(b_1,\dots,b_m)$, and let the receiver
+observe any deterministic function $\tilde y=f(y)$ (identity for the parallel
+branch, the modulo fold for the THP branch) and use the matched bit metric.
+Then the bit-interleaved GMI obeys}
+\begin{equation}
+ \sum_{j=1}^{m}I(b_j;\tilde y)\;\le\;I(x;\tilde y)\;\le\;I(x;y)\;\le\;
+ \log_2(1+\gamma),
+ \label{eq:bnd-gmicap}
+\end{equation}
+\emph{and consequently, for both branches and for every $\gamma>0$,}
+\begin{equation}
+ 0\;\le\;D^b_M(\gamma)\;\le\;m,
+ \qquad
+ D^b_M(\gamma)\;\ge\;m-\log_2(1+\gamma) .
+ \label{eq:bnd-dlow}
+\end{equation}
+\emph{Summed over the parallel branch this is exactly the quantity the
+repository already computes and writes to its CSV column \texttt{gaussian\_ub}:}
+\begin{equation}
+ R_{\mathrm{SVD}}(\rho)=\sum_{k,i}\big(m-\Dfin(\gamma_{k,i})\big)
+ \;\le\;\underbrace{\sum_k\sum_i\log_2\!\big(1+\rho\,|r_{k,ii}|^2\big)}_
+ {\texttt{gaussian\_ub}\ \text{[C3]}},
+ \label{eq:bnd-gub}
+\end{equation}
+\emph{equivalently $\sum_{k,i}\Dfin(\gamma_{k,i})\ge T m-\texttt{gaussian\_ub}$.}
+\end{lemma}
+\begin{proof}
+The first inequality in \eqref{eq:bnd-gmicap} is the standard bit-interleaved
+bound: with uniform bits,
+$\sum_j I(b_j;y)=m-\sum_j H(b_j\,|\,y)$, while
+$I(x;y)=m-H(b_1,\dots,b_m\,|\,y)$, and conditioning reduces entropy gives
+$H(b_1,\dots,b_m|y)\le\sum_j H(b_j|y)$.  The second is the data-processing
+inequality applied to $\tilde y=f(y)$.  The third is the capacity of the
+complex AWGN channel under the power constraint $\E|x|^2\le1$, maximised by a
+circularly symmetric Gaussian input.  Since $D^b_M=m-\sum_j I(b_j;\tilde y)$
+by definition of the deficit, \eqref{eq:bnd-dlow} follows, and $D\ge0$ because
+each per-event loss is non-negative.  For \eqref{eq:bnd-gub}, the parallel
+branch has $f=\mathrm{id}$, unit-power symbols and per-stream SNR
+$\rho|r_{k,ii}|^2$, where the repository's \texttt{r\_chains} of the
+\texttt{svd} strategy are the diagonals of the reduced channel's SVD rescaled
+by the waveform-power correction
+$c_P^{1/2}=(P_{\mathrm{dig}}/\|\mathbf F_{\mathrm{RF}}
+\mathbf F_{\mathrm{BB}}\|_F^2)^{1/2}$; hence
+$|r_{k,ii}|^2=c_P\lambda_{k,i}$ and \eqref{eq:bnd-gub} is
+$\sum_{k,i}(m-\Dfin(\rho c_P\lambda_{k,i}))\le\sum_{k,i}\log_2(1+\rho c_P
+\lambda_{k,i})$, which is \eqref{eq:bnd-gmicap} term by term.
+\end{proof}
+
+\emph{Two differences between \eqref{eq:bnd-gub} and the theory objects, stated
+rather than absorbed.}  (i)~\textbf{Power scale.}  The code's per-stream gain
+carries the scalar $c_P$, whereas the model's $\lambda_{k,i}$ assumes exact
+waveform-power normalisation, $c_P=1$.  The chain already reports
+$c_P-1$ as the diagnostic \texttt{relative\_power\_error}, so the discrepancy
+is measurable and common to all streams; it is a shift of
+$10\log_{10}c_P$~dB of the whole SNR axis, not a change of shape.
+(ii)~\textbf{Which branch.}  \texttt{gaussian\_ub} is built from
+\texttt{svd\_chain.r\_chains} and therefore bounds $R_{\mathrm{SVD}}$ only.
+The corresponding bound for the folded branch,
+$d\sum_k\log_2(1+\gamma^{\mathrm{mod}}_k)$, is not a CSV column today; it needs
+the folded branch's own per-stream SNR, which the model has in closed form from
+the same $\lambda$ through \eqref{eq:bnd-gammas} and which requires no new
+simulation.  Proposition~\ref{prop:tauinterval} is therefore stated with
+envelopes on $D$ (available for both branches) and only \emph{remarks} on where
+\eqref{eq:bnd-gub} can be substituted for the parallel branch today.
+
+% 中文直觉：gaussian_ub 就是"每流 log2(1+SNR) 相加"，它给的是 R_SVD 的上界，
+% 等价于 deficit 的下界 m-log2(1+γ)；代码用的是 SVD 链的 r_ii（含功率修正 c_P），
+% 不是 THP 链的，所以 THP 侧的同款上界目前 CSV 里没有，命题里不硬凑。
+
+\begin{lemma}[Exact $\Phi'$, its dominant form, and the Newton--Kantorovich
+constant]
+\label{lem:phiprime}
+\emph{Under (A1) and (A6):}
+
+\emph{(a) \textbf{Rate identity.}  $\Phi(u)=R_{\mathrm{THP}}(\rho)-
+R_{\mathrm{SVD}}(\rho)$ with $\rho=4u/\delta_M^2$, exactly and not merely to
+leading order, because both branch sums contain $T$ deficit terms:
+$R_{\mathrm{SVD}}=Tm-\sum_{k,i}\Dfin$ and
+$R_{\mathrm{THP}}=Tm-d\sum_k\Dmod$.}
+
+\emph{(b) \textbf{Exact first and second derivatives.}  With
+$d\gamma_{k,i}/d\log u=\gamma_{k,i}$ and
+$d\gamma^{\mathrm{mod}}_k/d\log u=\gamma^{\mathrm{mod}}_k(1+\psi_k)$,}
+\begin{equation}
+ \Phi'(u)=\frac1u\Big[\sum_{k,i}\Dfin(\gamma_{k,i})\,
+ \mu^{\mathrm{fin}}(\gamma_{k,i})
+ -d\sum_k\Dmod(\gamma^{\mathrm{mod}}_k)\,
+ \mu^{\mathrm{mod}}(\gamma^{\mathrm{mod}}_k)\,(1+\psi_k)\Big],
+ \label{eq:bnd-phiprime}
+\end{equation}
+\begin{equation}
+ \Phi''(u)=\frac1{u^2}\Big[\sum_{k,i}\Dfin\big(\mu^2+\mu'-\mu\big)
+ -d\sum_k\Dmod\big(\mu^2+\mu'-\mu\big)(1+\psi_k)^2+\Xi(u)\Big],
+ \label{eq:bnd-phipprime}
+\end{equation}
+\emph{where $\mu'(\gamma)=d\mu/d\log\gamma$, every deficit and $\mu$ is
+evaluated at its own branch argument, and $\Xi$ collects the $\psi_k'$ terms,
+which vanish identically for GMD.  Both $\mu$ and $\mu'$ come from the two
+quantities the table already stores, so \eqref{eq:bnd-phiprime} needs no extra
+machinery: it is the identity used by the deployed derivative
+$D'(\gamma)=(D/\gamma)\,d\log D/d\log\gamma$.}
+
+\emph{(c) \textbf{Dominant-term forms.}  In the region where (A5) holds,
+$\mu(\gamma)=-\big(t^2/2+\tfrac12\big)+O(t^{-2})$ and
+$\mu'(\gamma)=-t^2/2+O(t^{-2})$, hence $\mu^2+\mu'-\mu=
+u^2\lambda^2+u\lambda+O(1)$ for a term with $\gamma=\rho\lambda$, and}
+\begin{equation}
+ \Phi'(u)=A(u)\big[\bar g(u)-\bar\lambda(u)\big]-\frac{\Phi(u)}{2u}
+ +O\!\Big(\frac{A(u)}{u^2\bar\lambda(u)}\Big),
+ \qquad
+ \frac{|\Phi''(u)|}{\Phi'(u)}
+ =\bar\lambda(u)+\bar g(u)+\frac1u+O\!\Big(\frac1{u^2\bar\lambda}\Big),
+ \label{eq:bnd-ratio}
+\end{equation}
+\emph{Consequently, on the bracket \eqref{eq:bnd-bracket},}
+\begin{equation}
+ c\;\approx\;A(u^\ast)\,\beta,
+ \qquad
+ \kappa\,u^\ast_0\;\approx\;\frac12+\frac{u^\ast_0\big(\bar\lambda+
+ \bar g\big)}{2}\;=\;\frac12+\frac{\bar t_\lambda^2+
+ \bar t^{\,2}_{g}}{4},
+ \qquad
+ \kappa=\frac{M_2}{2m_1},
+ \label{eq:bnd-kappa}
+\end{equation}
+\emph{with $\bar t_\lambda^2=2u^\ast_0\bar\lambda$ and
+$\bar t_g^{\,2}=2u^\ast_0\bar g$; in the dominant-term limit
+$\bar\lambda\to\lambda_{\min}$ and $\bar g\to g_{\min}/\eta$.}
+\end{lemma}
+\begin{proof}
+(a) is arithmetic on \eqref{eq:bnd-phi}: both sums run over $T$ streams.
+
+(b) By the chain rule and \eqref{eq:bnd-mu},
+$d\Dfin(\gamma_{k,i})/du=(\Dfin/\gamma_{k,i})\mu^{\mathrm{fin}}
+\,d\gamma_{k,i}/du=\Dfin\,\mu^{\mathrm{fin}}/u$, since
+$d\gamma_{k,i}/du=\gamma_{k,i}/u$ by \eqref{eq:bnd-gammas}; the same
+computation on the folded branch inserts the factor $(1+\psi_k)$ because
+$d\gamma^{\mathrm{mod}}_k/du=(\gamma^{\mathrm{mod}}_k/u)(1+\psi_k)$.  Summing
+gives \eqref{eq:bnd-phiprime}.  Differentiating once more, with
+$d\mu(\gamma(u))/du=\mu'(\gamma)/u$,
+\begin{equation*}
+ \frac{d^2\Dfin}{du^2}
+ =\frac{d}{du}\Big(\frac{\Dfin\mu}{u}\Big)
+ =\frac{\Dfin\mu^2}{u^2}+\frac{\Dfin\mu'}{u^2}-\frac{\Dfin\mu}{u^2},
+\end{equation*}
+and the folded branch picks up $(1+\psi_k)^2$ plus the $\psi_k'$ remainder
+$\Xi$; summing gives \eqref{eq:bnd-phipprime}.
+
+(c) From (A5), $\log D=\log C+\log Q(t)+\log(1+O(t^{-2}))$.  With
+$R(t)=\phi(t)/Q(t)$ the Mills ratio, $d\log Q/dt=-R$, $dt/d\log\gamma=t/2$,
+so $\mu=-(t/2)R+O(t^{-2})$, and the classical expansion
+$R(t)=t+t^{-1}-2t^{-3}+O(t^{-5})$ gives
+$\mu=-(t^2/2+\tfrac12)+O(t^{-2})$ and
+since $d/d\log\gamma=(t/2)\,d/dt$,
+$\mu'=-(t/4)\big(R+tR'\big)=-t^2/2+O(t^{-2})$.  The exact identity
+$R'=R^2-tR$ (differentiate $R=\phi/Q$ with $\phi'=-t\phi$ and $Q'=-\phi$)
+yields the second-derivative form used in the sequel,
+\begin{equation}
+ \frac{d^2\log D}{d(\log\gamma)^2}
+ =-\frac t4\big(tR'(t)+R(t)\big)
+ =-\frac{t^2}{2}+O(t^{-2})
+ =-\frac{\delta_M^2\gamma}{4}+O(t^{-2}),
+ \label{eq:bnd-logcurv}
+\end{equation}
+which is (A2)'s claimed value.  Substituting
+$\mu=-(u\lambda+\tfrac12)+O(t^{-2})$ into \eqref{eq:bnd-phiprime} and using
+$t^2/2=u\lambda$ gives, for GMD ($\psi_k\equiv0$), the exact rearrangement
+\begin{equation}
+ \Phi'(u)=d\sum_k\tilde g_k\Dmod(\gamma^{\mathrm{mod}}_k)
+ -\sum_{k,i}\lambda_{k,i}\Dfin(\gamma_{k,i})-\frac{\Phi(u)}{2u}
+ +O\!\Big(\frac{A(u)}{u^2\bar\lambda(u)}\Big),
+ \label{eq:bnd-phiprime-exact}
+\end{equation}
+in which the two $\tfrac12$ contributions have cancelled identically; at the
+root, where $\Phi(u^\ast)=0$, this reduces by \eqref{eq:bnd-means} to
+$\Phi'(u^\ast)=A(u^\ast)\big[\bar g(u^\ast)-\bar\lambda(u^\ast)\big]$ plus the
+displayed remainder, which is the first member of \eqref{eq:bnd-ratio} and the
+reason $\Phi'$ is proportional to the exponent separation rather than to either
+exponent.  For the MMSE-feedback branch the same rearrangement holds with
+$\tilde g_k$ replaced by $\tilde g_k(1+\psi_k)$ in the first sum, plus
+$-\tfrac12 d\sum_k\psi_k\Dmod/u$, which is of the order of the retained
+remainder because $0\le\psi_k\le1$.
+Substituting $\mu^2+\mu'-\mu=u^2\lambda^2+u\lambda+O(1)$ into
+\eqref{eq:bnd-phipprime} gives
+$\Phi''=A\big[(\overline{\lambda^2}-\overline{g^2})
++u^{-1}(\bar\lambda-\bar g)\big]+O(A/u^2)$, where $\overline{\lambda^2}$ and
+$\overline{g^2}$ are the same deficit-weighted means applied to $\lambda^2$ and
+to $\big(\tilde g(1+\psi)\big)^2$; in the dominant-term limit each branch sum is
+carried by a single term, so $\overline{\lambda^2}=\bar\lambda^{\,2}(1+o(1))$
+and $\overline{g^2}=\bar g^{\,2}(1+o(1))$ and
+$\Phi''=-A(\bar g-\bar\lambda)(\bar\lambda+\bar g+u^{-1})+O(A/u^2)$.  Dividing
+by the first member of \eqref{eq:bnd-ratio} evaluated at $u^\ast$, where
+$\Phi(u^\ast)=0$ removes the $\Phi/(2u)$ term, gives the second member.
+Finally $m_1\le|\Phi'|\le A(\bar g-\bar\lambda)\cdot(1+\cdots)$ and
+$M_2\le A(\bar g-\bar\lambda)(\bar\lambda+\bar g+u^{-1})(1+\cdots)$ on the
+bracket, so $\kappa=M_2/(2m_1)$ obeys \eqref{eq:bnd-kappa}, and
+$u^\ast_0\bar\lambda=\bar t_\lambda^2/2$ by \eqref{eq:bnd-t}.
+\end{proof}
+
+\emph{Identity check against the deployed code.}  Equation
+\eqref{eq:bnd-phiprime} is the mathematical content of
+$\partial\tilde g_k/\partial\rho=g_k/\eta$ for GMD and
+$(1+u_{k,\mathrm{eq}})\,\overline{\lambda/(1+\rho\lambda)}/\eta$ for the
+MMSE-feedback branch used in the existing appendix, and it is what the
+derivative branch of \texttt{\_gap\_fast} in [C2] computes term by term; the
+identity $d\gamma^{\mathrm{mod}}_k/du=(\gamma^{\mathrm{mod}}_k/u)(1+\psi_k)$
+reproduces that expression exactly for both branches.
+
+% 中文直觉：Φ' 有个干净的 (1/u)[Σ D μ] 形式，两个 −1/2 项精确抵消，所以
+% Φ'≈A(ḡ−λ̄)，Φ''/Φ'≈λ̄+ḡ+1/u；后者给出 Newton–Kantorovich 常数
+% κu*≈1/2+(t̄_λ²+t̄_g²)/4，是可算的，不用有限差分去猜。
+
+\subsection{Result 1: table-interpolation error and the required grid size}
+\label{subsec:tabinterp}
+
+\begin{lemma}[Log-domain table error and its propagation to $\tau$]
+\label{lem:tabinterp}
+\emph{Assume (A1)--(A4) and (A6).  Let
+$\varepsilon_{\log}=(\Delta^2/8)B_{\mathrm{op}}$ with $\Delta$ from
+\eqref{eq:bnd-delta} and $B_{\mathrm{op}}$ from \eqref{eq:bnd-bop}, and let
+$\widehat\Phi$ be the crossing function built from $\widehat D$ with root
+$\widehat u\in\mathcal U$.}
+
+\emph{(a) \textbf{Interpolation error in the log domain.}  For every
+$\gamma\in[\gamma_{\min},\gamma_{\max}]$,}
+\begin{equation}
+ \big|\log D(\gamma)-\log\widehat D(\gamma)\big|
+ \;\le\;\frac{\Delta^2}{8}\;
+ \sup_{[\gamma_{\min},\gamma_{\max}]}
+ \Big|\frac{d^2\log D}{d(\log\gamma)^2}\Big|
+ \;\le\;\varepsilon_{\log}\quad
+ \text{on }\Gamma_{\mathrm{op}} .
+ \label{eq:bnd-logerr}
+\end{equation}
+
+\emph{(b) \textbf{Relative error of the deficit.}  For the same $\gamma$,}
+\begin{equation}
+ \frac{|\widehat D(\gamma)-D(\gamma)|}{D(\gamma)}
+ \;\le\;e^{\varepsilon_{\log}}-1\;\le\;\varepsilon_{\log}\,
+ e^{\varepsilon_{\log}}\;\le\;2\varepsilon_{\log}
+ \quad(\varepsilon_{\log}\le1),
+ \qquad
+ \widehat D(\gamma)\in D(\gamma)\,e^{\pm\varepsilon_{\log}} .
+ \label{eq:bnd-relerr}
+\end{equation}
+
+\emph{(c) \textbf{Tail truncation and the inactive-term bound.}  Replace
+$D(\gamma)$ by $C_bQ(t(\gamma))$ for $\gamma\ge\gamma_a\ge\gamma_{\min}$,
+$t_a=t(\gamma_a)$.  Under (A5), for every $\gamma\ge\gamma_a$,}
+\begin{equation}
+ \frac{\big|C_bQ(t)-D(\gamma)\big|}{D(\gamma)}
+ \;\le\;\frac{\varepsilon_{\rm tail}(t)}{1-\varepsilon_{\rm tail}(t)},
+ \qquad
+ \varepsilon_{\rm tail}(t)=\varepsilon_+(t)+\varepsilon_-(t)
+ =O(t^{-2}),
+ \label{eq:bnd-tail}
+\end{equation}
+\emph{and the total contribution of all terms with $\gamma\ge\gamma_a$ to the
+crossing function is bounded independently of the grid:}
+\begin{equation}
+ |\Phi(u)-\Phi_{\mathrm{act}}(u)|
+ \;\le\;T\,\min\big\{m,\;C_{\mathrm{mod}}\,Q(t_a)
+ \big(1+\varepsilon_+(t_a)\big)\big\}
+ \;=\;:\;\varepsilon_{\rm tail}^{\Phi}(t_a),
+ \label{eq:bnd-inact}
+\end{equation}
+\emph{where $\Phi_{\mathrm{act}}$ is the sum over the terms with
+$\gamma<\gamma_a$ only.  Splicing the two representations therefore perturbs
+$\Phi$ by at most
+$\varepsilon_{\rm splice}=\varepsilon_{\rm tail}^{\Phi}(t_a)+
+2A(u^\ast)\,\varepsilon_{\rm tail}(t_a)$ on $\mathcal U$.}
+
+\emph{(d) \textbf{Propagation to the threshold.}  Let
+$S(u)=\sum_{k,i}\Dfin(\gamma_{k,i})+d\sum_k\Dmod(\gamma^{\mathrm{mod}}_k)$
+and}
+\begin{equation}
+ E_{\mathrm{tab}}
+ =\big(e^{\varepsilon_{\log}}-1\big)\,S(u_{\mathrm{seg}})
+ +\varepsilon_{\rm splice}
+ \;\ge\;\sup_{u\ \mathrm{between}\ \widehat u\ \mathrm{and}\ u^\ast}
+ |\Phi(u)-\widehat\Phi(u)| ,
+ \label{eq:bnd-etab}
+\end{equation}
+\emph{where $u_{\mathrm{seg}}=\min(\widehat u,u^\ast)$, which may be replaced
+without loss by the lower end $u_{\mathrm{lo}}$ of the current bracket because
+$S$ is decreasing (every deficit is decreasing and its argument increases with
+$u$), and where $\varepsilon_{\rm splice}=0$ when the whole operating range
+lies below $\gamma_a$.  Then}
+\begin{equation}
+ |\widehat u-u^\ast|\le\frac{E_{\mathrm{tab}}}{c},
+ \qquad
+ |\widehat\tau-\tau|
+ \le\frac{10}{\ln10}\,\frac{E_{\mathrm{tab}}}{c\,\min(\widehat u,u^\ast)}
+ \ \ \ \mathrm{[dB]} .
+ \label{eq:bnd-tauerr}
+\end{equation}
+\emph{Using Lemma~\ref{lem:phiprime}(c), $c\approx A\beta$ and
+$S(u^\ast)=2A$, this becomes the explicit sensitivity law}
+\begin{equation}
+ \boxed{\;
+ |\widehat\tau-\tau|\;\lesssim\;\frac{20}{\ln10}\,
+ \frac{\varepsilon_{\log}+\varepsilon_{\rm tail}(t_a)}{\nu}
+ \;=\;8.686\,\frac{\varepsilon_{\log}+\varepsilon_{\rm tail}(t_a)}{\nu}
+ \ \ \mathrm{[dB]},\;}
+ \label{eq:bnd-sens}
+\end{equation}
+\emph{with $\nu=\beta u^\ast_0$ the numerator of the closed form
+\eqref{eq:bnd-cf}.  Equivalently, in the rate-space normalisation of
+Corollary~2 of the main text, $|\widehat\tau-\tau|\le
+2\varepsilon_{\log}A/c_s$ with $c_s=\partial(R_{\mathrm{THP}}-
+R_{\mathrm{SVD}})/\partial s$ in bit/s/Hz per dB.}
+\end{lemma}
+\begin{proof}
+(a) On a grid interval $[x_i,x_{i+1}]$ of width $\Delta$ in
+$x=\log\gamma$, the remainder of linear interpolation in Peano form is
+$f(x)-I_\Delta[f](x)=\tfrac12f''(\xi)(x-x_i)(x-x_{i+1})$ for some $\xi$ in the
+interval; since $\max|(x-x_i)(x-x_{i+1})|=\Delta^2/4$, the bound
+$(\Delta^2/8)\sup|f''|$ follows with $f=\log D$ and derivatives taken with
+respect to $x=\log\gamma$ (the standard linear-interpolation error theorem;
+$C^2$ is (A1)).  Restricting the supremum to $\Gamma_{\mathrm{op}}$ gives
+$\varepsilon_{\log}$.
+
+(b) $\widehat D/D=\exp\big(\log\widehat D-\log D\big)\in
+\exp\big([-\varepsilon_{\log},\varepsilon_{\log}]\big)$ by (a), so the relative
+error is at most $e^{\varepsilon_{\log}}-1$, and $e^x-1\le xe^x$ for $x\ge0$
+gives the stated chain.
+
+(c) The upper member of \eqref{eq:bnd-envelope} gives
+$D\le C_bQ(1+\varepsilon_+)$ and the lower member $D\ge C_bQ(1-\varepsilon_-)$,
+so $|C_bQ-D|\le C_bQ\max(\varepsilon_+,\varepsilon_-)\le D\,
+\varepsilon_{\rm tail}/(1-\varepsilon_{\rm tail})$ after eliminating $C_bQ\le
+D/(1-\varepsilon_-)$.  For \eqref{eq:bnd-inact}, every term of $\Phi$ is a
+deficit, each is bounded by $\min\{m,C_{\mathrm{mod}}Q(t)(1+\varepsilon_+)\}$
+from \eqref{eq:bnd-envelope}, $Q$ is decreasing, and at most $T$ terms exist;
+the sign structure of $\Phi$ is irrelevant because the bound is on the
+\emph{absolute} size of the discarded part, and $C_{\mathrm{mod}}>
+C_{\mathrm{fin}}$ makes it the worst branch.
+
+(d) Write $\widehat\Phi-\Phi=\sum_{k,i}\Dfin(e^{\eta_{k,i}}-1)
+-d\sum_k\Dmod(e^{\zeta_k}-1)$ with $|\eta_{k,i}|,|\zeta_k|\le\varepsilon_{\log}$
+on $\Gamma_{\mathrm{op}}$ by (a) and (A6), plus the spliced terms bounded by
+$\varepsilon_{\rm splice}$ from (c).  Since every deficit is positive and
+$|e^x-1|\le e^{\varepsilon_{\log}}-1$ for $|x|\le\varepsilon_{\log}$,
+$|\widehat\Phi(u)-\Phi(u)|\le(e^{\varepsilon_{\log}}-1)S(u)+
+\varepsilon_{\rm splice}$ for every $u$ in the segment; $S$ is decreasing, so
+$S(u)\le S(u_{\mathrm{seg}})$ there and the right-hand side is at most
+$E_{\mathrm{tab}}$.  Now $\widehat\Phi(\widehat u)=0$, so
+$|\Phi(\widehat u)|\le E_{\mathrm{tab}}$, and $\Phi(u^\ast)=0$ with
+$\Phi'\ge c$ on $\mathcal U$ by (A3) gives
+$c|\widehat u-u^\ast|\le|\Phi(\widehat u)-\Phi(u^\ast)|\le E_{\mathrm{tab}}$,
+the transfer argument already used in the paper's local-threshold-transfer
+theorem.  Because $\tau=10\log_{10}(4T(M-1)u/6)$ is affine in $\log u$,
+$|\widehat\tau-\tau|=(10/\ln10)|\log\widehat u-\log u^\ast|\le
+(10/\ln10)|\widehat u-u^\ast|/\min(\widehat u,u^\ast)$, which is
+\eqref{eq:bnd-tauerr}.  For \eqref{eq:bnd-sens}, set
+$S(u_{\mathrm{seg}})\approx S(u^\ast)=2A$ (legitimate because $S$ is slowly
+varying over one bracket around the root), $c\approx A\beta$ by
+Lemma~\ref{lem:phiprime}(c), and $\min(\widehat u,u^\ast)\approx u^\ast
+\approx u^\ast_0$; then $|\widehat\tau-\tau|\le(10/\ln10)\,
+2\varepsilon_{\log}A/(A\beta u^\ast_0)=(20/\ln10)\varepsilon_{\log}/\nu$
+by \eqref{eq:bnd-cf}, and the tail term enters identically because it is also
+a relative perturbation of every deficit.  The rate-space form is the same
+bound written with $c_s=\Phi'\,u\ln10/10$ from
+$d s/d\log u=10/\ln10$.
+\end{proof}
+
+\begin{corollary}[Grid size required for a target threshold accuracy]
+\label{cor:ngrid}
+\emph{Under the hypotheses of Lemma~\ref{lem:tabinterp}, and neglecting the
+tail term against the interpolation term, the deployed table delivers
+$|\widehat\tau-\tau|\le\varepsilon_{\mathrm{dB}}$ whenever}
+\begin{equation}
+ \boxed{\;
+ N\;\ge\;1+\Lambda\sqrt{\frac{B_{\mathrm{op}}}{8\,\varepsilon^\ast}}
+ \;=\;1+1.0420\,\Lambda\sqrt{\frac{B_{\mathrm{op}}}{\nu\,
+ \varepsilon_{\mathrm{dB}}}},
+ \qquad
+ \varepsilon^\ast=\frac{\nu\,\varepsilon_{\mathrm{dB}}\ln10}{20}
+ =0.11513\,\nu\,\varepsilon_{\mathrm{dB}},\;}
+ \label{eq:bnd-ngrid}
+\end{equation}
+\emph{with $\Lambda=\log(\gamma_{\max}/\gamma_{\min})$.  Inserting the derived
+curvature $B_{\mathrm{op}}=\delta_M^2\gamma_{\mathrm{hi}}/4$ of (A2) and
+$\gamma_{\max}=4\cdot700/\delta_M^2$, $\gamma_{\min}=10^{-4}$ [C1],}
+\begin{equation}
+ N\;\ge\;1+0.5210\,\Lambda\,\delta_M
+ \sqrt{\frac{\gamma_{\mathrm{hi}}}{\nu\,\varepsilon_{\mathrm{dB}}}},
+ \qquad
+ \Lambda=\log\frac{2.8\times10^{3}}{\delta_M^2\,10^{-4}} .
+ \label{eq:bnd-ngrid2}
+\end{equation}
+\emph{Two consequences.  (i)~The requirement grows only like
+$\delta_M\sqrt{\gamma_{\mathrm{hi}}}\propto\sqrt{\gamma_{\mathrm{hi}}/(M-1)}$:
+raising the modulation order at fixed operating range makes the table
+\emph{easier}, because the same dB of SNR covers less curvature in
+$\log D$.  (ii)~Using the global curvature instead of the operating one,
+$B=\delta_M^2\gamma_{\max}/4=700$ exactly for the deployed
+$\gamma_{\max}=2800/\delta_M^2$, inflates $N$ by
+$\sqrt{700/B_{\mathrm{op}}}$; the operating range, not the table range, is the
+right place to impose (A2).}
+\end{corollary}
+\begin{proof}
+By \eqref{eq:bnd-sens}, $|\widehat\tau-\tau|\le\varepsilon_{\mathrm{dB}}$
+follows from $(20/\ln10)\varepsilon_{\log}/\nu\le\varepsilon_{\mathrm{dB}}$,
+i.e.\ $\varepsilon_{\log}\le\varepsilon^\ast$ as displayed.  With
+$\varepsilon_{\log}=(\Delta^2/8)B_{\mathrm{op}}$ and $\Delta=\Lambda/(N-1)$
+from \eqref{eq:bnd-delta}, the condition is
+$(N-1)^{-2}\Lambda^2B_{\mathrm{op}}/8\le\varepsilon^\ast$, which rearranges to
+\eqref{eq:bnd-ngrid}; substituting $B_{\mathrm{op}}=\delta_M^2
+\gamma_{\mathrm{hi}}/4$ gives \eqref{eq:bnd-ngrid2} after
+$\sqrt{1/(8\cdot0.11513)}=1.0420$ and $\sqrt{\delta_M^2/4}=
+\delta_M/2$.  The identity $\delta_M^2\gamma_{\max}/4=700$ is
+$\delta_M^2(2800/\delta_M^2)/4$.
+\end{proof}
+
+\begin{corollary}[Free a-posteriori certificate computable inside the Newton
+loop]
+\label{cor:certificate}
+\emph{Let $\widehat u$ be the returned root and let
+$\widehat S=S(\widehat u)$, $\widehat\Phi'=\Phi'(\widehat u)$ be the values the
+last iteration already evaluated.  Define the computable cancellation factor}
+\begin{equation}
+ \Gamma=\frac{d\sum_k\Dmod|\mu^{\mathrm{mod}}|(1+\psi_k)
+ +\sum_{k,i}\Dfin|\mu^{\mathrm{fin}}|}
+ {d\sum_k\Dmod|\mu^{\mathrm{mod}}|(1+\psi_k)
+ -\sum_{k,i}\Dfin|\mu^{\mathrm{fin}}|}\Bigg|_{u=\widehat u}\;\ge1,
+ \label{eq:bnd-gamma}
+\end{equation}
+\emph{and let $\delta_\mu$ bound the relative interpolation error of the stored
+slope table, $|\widehat\mu-\mu|\le\delta_\mu|\mu|$.  If
+$\Gamma(\delta_\mu+2\varepsilon_{\log})<1$, then
+$c\ge\widehat\Phi'\big[1-\Gamma(\delta_\mu+2\varepsilon_{\log})\big]$ and}
+\begin{equation}
+ |\widehat\tau-\tau|\;\le\;\frac{10}{\ln10}\,
+ \frac{\big(e^{\varepsilon_{\log}}-1\big)\,\widehat S}
+ {\widehat\Phi'\,\big[1-\Gamma(\delta_\mu+2\varepsilon_{\log})\big]\,
+ \widehat u}
+ \ \ \ \mathrm{[dB]} .
+ \label{eq:bnd-cert}
+\end{equation}
+\emph{The right-hand side is available at the cost of the arithmetic the loop
+already performs, so a deployed predictor can emit its own threshold-error
+bound per channel instead of quoting a configuration average.}
+\end{corollary}
+\begin{proof}
+Write $\Phi'=(P-N)/u$ with
+$P=d\sum_k\Dmod|\mu^{\mathrm{mod}}|(1+\psi_k)$ and
+$N=\sum_{k,i}\Dfin|\mu^{\mathrm{fin}}|$, both positive because $\mu<0$; this is
+\eqref{eq:bnd-phiprime} rearranged, and $P>N$ is (A3).  Perturbing
+$D\to D(1+\vartheta)$ and $\mu\to\mu(1+\theta)$ with
+$|\vartheta|\le e^{\varepsilon_{\log}}-1\le2\varepsilon_{\log}$ and
+$|\theta|\le\delta_\mu$ changes $P$ and $N$ by at most
+$(\delta_\mu+2\varepsilon_{\log})$ relative, hence
+$|\widehat\Phi'-\Phi'|\le(P+N)(\delta_\mu+2\varepsilon_{\log})/u
+=\Gamma\,\Phi'\,(\delta_\mu+2\varepsilon_{\log})$, which gives the stated lower
+bound on $c$.  Substituting that bound and
+$E_{\mathrm{tab}}=(e^{\varepsilon_{\log}}-1)\widehat S$ into
+\eqref{eq:bnd-tauerr} yields \eqref{eq:bnd-cert}.  For the logarithmic
+conversion, $\widehat u$ and $u^\ast$ both lie in the final bracket
+$[u_{\mathrm{lo}},u_{\mathrm{hi}}]$ of Proposition~\ref{prop:newton}, so
+$\min(\widehat u,u^\ast)\ge u_{\mathrm{lo}}$, which is exact and already known
+to the loop; before any shrink both lie in \eqref{eq:bnd-bracket}, so
+$\min(\widehat u,u^\ast)\ge u^\ast_0/4\ge\widehat u/16$, and
+\eqref{eq:bnd-cert} then holds with $16$ in place of $1$ in the denominator.
+The displayed form, with $\widehat u$, is the sharp version valid once the
+bracket has been shrunk to a neighbourhood of $\widehat u$.
+\end{proof}
+
+\emph{Reading of \eqref{eq:bnd-sens}.}  The sensitivity coefficient
+$8.686/\nu$ is the only channel-dependent factor: a relative deficit error is
+converted into dB of threshold by dividing by the closed form's numerator
+$\nu=\beta u^\ast_0$, i.e.\ by the exponent separation between the two branches.
+This is the same mechanism that makes the closed form itself inaccurate when
+$\nu$ is small, and it is the reason the ill-conditioned $d=2$ configuration
+has a slope of only $\SlopeDTwo$~bit/s/Hz per dB against $\SlopeMain$~bit/s/Hz
+per dB at $(M,d,K)=(64,4,8)$.  Consistency with the paper's own arithmetic:
+[N5] reports that a $10^{-3}$ relative deficit error costs $4\times10^{-4}$~dB
+at a slope of $2.6$~bit/s/Hz per dB, and
+$c_s=0.2303\,A\,\nu$ from Lemma~\ref{lem:phiprime}(c), so the two statements
+agree once $A\nu$ is evaluated at the reference crossing.
+
+\emph{What the bound does not cover.}  The quadrature that builds the table has
+its own error against Monte Carlo, validated in the existing appendix at the
+$10^{-3}$~bit level for $\gamma\le16$ and $10^{-4}$~bit at $\gamma=256$; that
+error is a bias of $D$ itself and propagates through exactly the same
+coefficient $8.686/\nu$, so Lemma~\ref{lem:tabinterp} bounds the
+\emph{representation} error of the table, not the model error, which is
+$\ERMain$~bit/s/Hz and dominates by orders of magnitude
+($\ERcMain$~dB against $\BrentMaeMain$~dB measured MAE).
+
+% 中文直觉：查表误差 → dB 阈值的换算系数是 8.686/ν，ν 就是闭式解的分子
+% （两支指数分离度）。N 的下界 ∝ δ_M·sqrt(γ_hi/(ν·ε_dB))，所以 M 越大越省点。
+% 用全局曲率(700)而不是工作区曲率会把 N 夸大好几倍——(A2) 必须限定在 Γ_op。
+
+\subsection{Result 2: safeguarded Newton with an explicit error bound}
+\label{subsec:newton}
+
+The iteration analysed here is exactly the deployed loop of [C2, N6]: start from
+$u_0=u^\ast_0$ with the bracket $\mathcal B_0=[u^\ast_0/4,4u^\ast_0]$ after
+verifying $\widehat\Phi(u^\ast_0/4)<0<\widehat\Phi(4u^\ast_0)$; at each step
+evaluate $\widehat\Phi(u_n)$, shrink the bracket using the sign of
+$\widehat\Phi(u_n)$, form the Newton candidate
+$u_n-\widehat\Phi(u_n)/\widehat\Phi'(u_n)$, replace it by the bracket midpoint
+if it falls outside the open bracket or if $\widehat\Phi'\le0$, and stop after
+$n_{\mathrm{it}}=5$ steps.  All statements below concern the root
+$\widehat u$ of the \emph{tabulated} function $\widehat\Phi$; the distance from
+$\widehat u$ to the exact $u^\ast$ is Lemma~\ref{lem:tabinterp}, so the two
+error sources are separated rather than conflated.
+
+\begin{proposition}[Invariant, global convergence and quadratic error bound]
+\label{prop:newton}
+\emph{Let $\widehat\Phi\in C^2([u_{\mathrm{lo}},u_{\mathrm{hi}}])$ and assume}
+\begin{itemize}\setlength\itemsep{2pt}
+\item[\textbf{(B1)}] $\widehat\Phi(u_{\mathrm{lo}})<0<
+  \widehat\Phi(u_{\mathrm{hi}})$ for the initial bracket
+  $\mathcal B_0=[u^\ast_0/4,4u^\ast_0]$ (checked at run time by the loop; if it
+  fails, the loop falls back to the geometric scan of [N6, line 4]);
+\item[\textbf{(B2)}] $0<m_1\le\widehat\Phi'(u)\le M_1$ on
+  $[u_{\mathrm{lo}},u_{\mathrm{hi}}]$;
+\item[\textbf{(B3)}] $|\widehat\Phi''(u)|\le M_2$ on the same interval;
+  write $\kappa=M_2/(2m_1)$.
+\end{itemize}
+\emph{Then the loop satisfies:}
+
+\emph{(a) \textbf{Sign invariant.}  After every step,}
+\begin{equation}
+ \widehat\Phi(u_{\mathrm{lo},n})<0<\widehat\Phi(u_{\mathrm{hi},n}),
+ \qquad
+ \widehat u\in[u_{\mathrm{lo},n},u_{\mathrm{hi},n}],
+ \qquad
+ u_n\in[u_{\mathrm{lo},n},u_{\mathrm{hi},n}],
+ \label{eq:bnd-invariant}
+\end{equation}
+\emph{where $\widehat u$ is the unique root of $\widehat\Phi$ in
+$\mathcal B_0$.}
+
+\emph{(b) \textbf{Monotone bracket and global convergence.}  Writing $W_n=
+u_{\mathrm{hi},n}-u_{\mathrm{lo},n}$ and $b_n$ for the number of bisection
+steps among the first $n$,}
+\begin{equation}
+ W_{n+1}\le W_n,\qquad
+ W_n\le2^{-b_n}W_0,\qquad
+ |u_n-\widehat u|\le W_n,
+ \label{eq:bnd-width}
+\end{equation}
+\emph{so $u_n\to\widehat u$ for every admissible initial bracket, and the
+iteration cannot diverge: if infinitely many bisections occur, $W_n\to0$
+geometrically; if only finitely many occur, the tail of the sequence is pure
+Newton inside the bracket and (c) applies.}
+
+\emph{(c) \textbf{Newton--Kantorovich quadratic bound.}  Whenever $u_n$ and
+$\widehat u$ lie in the interval on which (B2)--(B3) hold, an accepted Newton
+step obeys}
+\begin{equation}
+ |u_{n+1}-\widehat u|\;\le\;\kappa\,|u_n-\widehat u|^2
+ \;=\;\frac{M_2}{2m_1}\,|u_n-\widehat u|^2 ,
+ \label{eq:bnd-quadratic}
+\end{equation}
+\emph{and hence, for $n\ge n_0$ consecutive accepted Newton steps,}
+\begin{equation}
+ |u_n-\widehat u|\;\le\;\frac1\kappa\,
+ \big(\kappa|u_{n_0}-\widehat u|\big)^{2^{\,n-n_0}} .
+ \label{eq:bnd-quadratic-n}
+\end{equation}
+
+\emph{(d) \textbf{Mixed bound after $n$ steps.}  If exactly $b$ of the first
+$n$ steps were bisections, then}
+\begin{equation}
+ |u_n-\widehat u|
+ \;\le\;\min\!\Big(2^{-b}W_0,\;
+ \frac1\kappa\big(\kappa\,2^{-b}W_0\big)^{2^{\,n-b}}\Big),
+ \label{eq:bnd-mixed}
+\end{equation}
+\emph{which reduces to the bisection rate $2^{-n}W_0$ at $b=n$ and to
+\eqref{eq:bnd-quadratic-n} at $b=0$.  The right-hand side is worst when all $b$
+bisections precede all $n-b$ Newton steps, because an interleaved bisection can
+only hand the Newton phase a smaller starting error.}
+
+\emph{(e) \textbf{Threshold error.}  For any admissible path with
+$|u_n-\widehat u|\le\widehat u/2$,}
+\begin{equation}
+ |\widehat\tau_n-\tau|\;\le\;\frac{20}{\ln10}\Big(
+ \frac{|u_n-\widehat u|}{\widehat u}+\frac{\varepsilon_{\log}}{\nu}\Big)
+ \ \ \mathrm{[dB]},
+ \label{eq:bnd-tautotal}
+\end{equation}
+\emph{the first term being the iteration error and the second the table error
+of Lemma~\ref{lem:tabinterp}(d).}
+\end{proposition}
+\begin{proof}
+(a) At step $n$ the loop first evaluates $\widehat\Phi(u_n)$ with
+$u_n\in[u_{\mathrm{lo},n},u_{\mathrm{hi},n}]$ and replaces
+$u_{\mathrm{lo},n+1}=u_n$ if $\widehat\Phi(u_n)<0$, else
+$u_{\mathrm{hi},n+1}=u_n$; the untouched endpoint keeps its sign, so
+\eqref{eq:bnd-invariant}'s sign statement is preserved by construction.  Given
+the signs and continuity, the intermediate value theorem places a root of
+$\widehat\Phi$ in the new bracket, and (B2) makes $\widehat\Phi$ strictly
+increasing there, so that root is unique and is $\widehat u$.  The candidate
+$u_{n+1}$ is accepted only if it lies in the open bracket and is otherwise
+replaced by the midpoint, which also lies in it; hence
+$u_{n+1}\in[u_{\mathrm{lo},n+1},u_{\mathrm{hi},n+1}]$ and the invariant is
+inherited by induction from (B1).
+
+(b) The new bracket is either $[u_n,u_{\mathrm{hi},n}]$,
+$[u_{\mathrm{lo},n},u_n]$ or, after a bisection, one of the two halves
+$[u_{\mathrm{lo},n},\tfrac12(u_{\mathrm{lo},n}+u_{\mathrm{hi},n})]$ or
+$[\tfrac12(u_{\mathrm{lo},n}+u_{\mathrm{hi},n}),u_{\mathrm{hi},n}]$; all four
+are subintervals of the old bracket, so $W_{n+1}\le W_n$, and the bisection
+cases give $W_{n+1}=W_n/2$.  Iterating, $W_n\le2^{-b_n}W_0$.  Since
+$\widehat u$ and $u_n$ both lie in the bracket,
+$|u_n-\widehat u|\le W_n\le W_0$, which is bounded convergence; the two-case
+dichotomy in the statement is exactly ``$b_n\to\infty$ or $b_n$ eventually
+constant''.
+
+(c) This is the Taylor-remainder form of the Newton--Kantorovich estimate.
+With $e_n=u_n-\widehat u$ and $\widehat\Phi(\widehat u)=0$, integrating
+$\tfrac{d}{dv}\big[(v-\widehat u)\widehat\Phi'(v)\big]
+=\widehat\Phi'(v)+(v-\widehat u)\widehat\Phi''(v)$ from $\widehat u$ to $u_n$
+gives
+$\widehat\Phi(u_n)=\widehat\Phi'(u_n)e_n-\int_{\widehat u}^{u_n}
+(v-\widehat u)\widehat\Phi''(v)\,dv$, hence the Newton error is
+\begin{equation*}
+ e_{n+1}=u_n-\frac{\widehat\Phi(u_n)}{\widehat\Phi'(u_n)}-\widehat u
+ =\frac{\int_{\widehat u}^{u_n}(v-\widehat u)\widehat\Phi''(v)\,dv}
+ {\widehat\Phi'(u_n)},
+\end{equation*}
+and (B2)--(B3) bound numerator and denominator by $M_2e_n^2/2$ and $m_1$.
+
+(d) After $b$ bisections, $|u-\widehat u|\le W\le2^{-b}W_0$ by (b); feeding
+that as the starting error of the $n-b$ subsequent accepted Newton steps into
+\eqref{eq:bnd-quadratic-n} gives the second member of \eqref{eq:bnd-mixed},
+and the first member is (b) itself.  Placing the bisections first is the worst
+case: by (b) the bracket is non-increasing, so a Newton step taken earlier
+starts from an error no larger than $2^{-b}W_0$ and \eqref{eq:bnd-quadratic}
+then only improves the bound.
+
+(e) $\widehat\tau_n-\tau=10\log_{10}(u_n/u^\ast)$ splits as
+$10\log_{10}(u_n/\widehat u)+10\log_{10}(\widehat u/u^\ast)$.  For the first
+term, $|\log(1+x)|\le|x|/(1-|x|)$ with
+$x=(u_n-\widehat u)/\widehat u$ gives
+$10|\log_{10}(u_n/\widehat u)|\le(10/\ln10)|u_n-\widehat u|/
+(\widehat u-|u_n-\widehat u|)$, which is at most
+$(20/\ln10)|u_n-\widehat u|/\widehat u$ under the hypothesis
+$|u_n-\widehat u|\le\widehat u/2$; the second term is \eqref{eq:bnd-sens} with
+$\varepsilon_{\rm tail}$ neglected against $\varepsilon_{\log}$, and
+$20/\ln10=8.686$ bounds its coefficient from above as well.
+\end{proof}
+
+\begin{corollary}[When five steps reduce the error by three orders of
+magnitude]
+\label{cor:newtonwidth}
+\emph{Let $K=\kappa u^\ast_0$, estimated without finite differences by
+\eqref{eq:bnd-kappa} as $K\approx\tfrac12+(\bar t_\lambda^2+
+\bar t_g^{\,2})/4$, let $\varepsilon_0=|u^\ast_0-\widehat u|/\widehat u$ be the
+relative error of the closed form at the start, and write $q=K\varepsilon_0$.
+Define the achieved error-reduction factor}
+\begin{equation}
+ R_n=\frac{|u_n-\widehat u|}{|u_0-\widehat u|}.
+ \label{eq:bnd-rn}
+\end{equation}
+
+\emph{(a) \textbf{Quadratic regime.}  If $q\le\tfrac12$ and $K\ge\tfrac12$,
+then all five steps may be taken as Newton steps and}
+\begin{equation}
+ R_5\;\le\;q^{31}\;\le\;2^{-31}=4.7\times10^{-10},
+ \qquad
+ \frac{|u_5-\widehat u|}{\widehat u}\;\le\;\frac1K\Big(\frac12\Big)^{32}
+ \;\le\;2^{-31}.
+ \label{eq:bnd-five-half}
+\end{equation}
+
+\emph{(b) \textbf{Sufficient condition for three orders of magnitude.}  If
+$q\le\tfrac34$ and $K\ge\tfrac12$, then}
+\begin{equation}
+ R_5\;\le\;\Big(\frac34\Big)^{31}=1.34\times10^{-4}\;\le\;10^{-3},
+ \qquad
+ \frac{|u_5-\widehat u|}{\widehat u}\;\le\;\frac1K\Big(\frac34\Big)^{32}
+ \;\le\;2.0\times10^{-4},
+ \label{eq:bnd-five-threeq}
+\end{equation}
+\emph{so five steps reduce the initial error by more than three orders of
+magnitude.  The two hypotheses are the checkable content of the claim: $K$
+follows from \eqref{eq:bnd-kappa} in one pass over terms the loop already
+holds, and $\varepsilon_0$ is the per-channel version of the aggregated
+$\CfMaeA$--$\CfMaeB$~dB closed-form error.}
+
+\emph{(c) \textbf{Unconditional guarantee.}  If $q\ge1$,
+\eqref{eq:bnd-quadratic} is vacuous and the only statement valid for every
+admissible path is the bisection floor of Proposition~\ref{prop:newton}(b),}
+\begin{equation}
+ W_n\le2^{-n}W_0,\qquad
+ |u_n-\widehat u|\le2^{-n}W_0=2^{-n}\,\frac{15}{4}u^\ast_0,
+ \qquad
+ |\widehat\tau_n-\tau|\le\frac{10}{\ln10}
+ \log\!\Big(1+\frac{2^{-n}W_0}{\widehat u}\Big)
+ +\frac{20}{\ln10}\frac{\varepsilon_{\log}}{\nu}\ \ \mathrm{[dB]}.
+ \label{eq:bnd-floor}
+\end{equation}
+\emph{For $n=5$ this is a relative bracket of $2^{-5}=3.1\times10^{-2}$ ---
+\textbf{two} orders of magnitude, not three --- and at most
+$(10/\ln10)\log(1.117)=0.48$~dB of threshold error; ten steps give
+$2^{-10}=9.8\times10^{-4}$ and are sufficient \emph{unconditionally}.  Five
+steps are therefore sufficient \emph{condition\-ally}, on $q\le3/4$, and the
+archived measurement says the conditional regime is the one realised: five steps
+match a bracketed Brent root on the same exact equation to \FastVsBrent~dB, % NOTE: \FastVsBrent currently expands to "n/a"
+quoted as $1.5\times10^{-3}$~dB over $200$ channels at $(M,d,K)=(64,4,8)$ in
+[N4], against $0.077$--$0.083$~dB for three steps.  A residual of that size
+cannot come from the iteration of part~(a), which terminates at machine
+precision; it is consistent with the table term of Lemma~\ref{lem:tabinterp}
+instead, and separating the two is the point of stating them apart.}
+\end{corollary}
+\begin{proof}
+(a) With no bisection, \eqref{eq:bnd-quadratic-n} at $n_0=0$ gives, in the
+relative normalisation $\varepsilon_n=|u_n-\widehat u|/\widehat u$,
+$\varepsilon_5\le\kappa^{-1}\big(\kappa|u_0-\widehat u|\big)^{32}/\widehat u
+=K^{-1}(K\varepsilon_0)^{32}=K^{-1}q^{32}$; dividing by $\varepsilon_0=q/K$
+gives $R_5\le q^{31}$.  The bounds on $\varepsilon_5$ follow from $q\le1/2$ and
+$K\ge1/2$.
+
+(b) Identical, with $q^{31}\le(3/4)^{31}=1.34\times10^{-4}$ and
+$K^{-1}q^{32}\le2(3/4)^{32}=2.0\times10^{-4}$.
+
+(c) From \eqref{eq:bnd-width} with $b_n=n$; then
+$|u_n/\widehat u-1|\le W_n/\widehat u\le2^{-n}W_0/\widehat u$ and
+$|\log(1+x)|\le|x|/(1-|x|)$ give the dB bound, to which
+Lemma~\ref{lem:tabinterp}(d) adds the table term.  The arithmetic is
+$2^{-5}=0.03125$, $W_5=(15/4)u^\ast_0\cdot2^{-5}=0.117\,u^\ast_0$,
+$(10/\ln10)\log(1.117)=0.48$~dB and $2^{-10}=9.77\times10^{-4}$.
+\end{proof}
+
+\emph{Why (B2) is a hypothesis and not a claim.}  On the full deployed bracket
+$[u^\ast_0/4,4u^\ast_0]$ the exact $\Phi'$ varies by orders of magnitude,
+because $\Phi$ passes from an exponentially flat tail to an exponentially
+growing one; taking $m_1$ over the whole bracket therefore produces a $\kappa$
+that is useless in \eqref{eq:bnd-quadratic}.  The correct reading of
+(B2)--(B3) is local: they hold on the interval swept by the iterates after the
+first one or two steps, and Corollary~\ref{cor:newtonwidth}(c) is the honest
+fallback for the steps before that.  The relative form of the constant,
+$K=\kappa u^\ast_0\approx\tfrac12+(\bar t_\lambda^2+\bar t_g^{\,2})/4$ from
+\eqref{eq:bnd-kappa}, is what makes the hypothesis checkable: with the crossing
+reported to sit at $t\in[1.5,4]$ [N2], $K$ lies between
+$\tfrac12+2(1.5)^2/4=1.6$ and $\tfrac12+2(4)^2/4=8.5$, so $q\le3/4$ requires
+the closed form to start within a relative error $\varepsilon_0\le0.75/K$,
+i.e.\ $\varepsilon_0\le0.47$ ($1.7$~dB) at $K=1.6$ but only
+$\varepsilon_0\le0.088$ ($0.37$~dB) at $K=8.5$ --- to be compared with the
+aggregated closed-form error of $\CfMaeA$--$\CfMaeB$~dB.  The condition is
+therefore comfortably met at the low-$t$ end of the reported crossing range and
+is a real restriction at the high-$t$ end, it is why the predictor keeps the bisection safeguard, and it
+is where a measurement still belongs in the manuscript: the per-channel value
+of $q$ is currently \texttt{TBD} and should be logged over the evaluation set
+and reported next to \FastVsBrent~dB rather than inferred from the average. % NOTE: "n/a" until gen_numbers.tex is regenerated
+
+% 中文直觉：5 步"降三个数量级"不是无条件成立的——纯二分 5 步只有 2^-5=3.1e-2
+% （两个数量级）。无条件要 10 步。5 步够用是因为二次区确实被命中，
+% 判据是 q=K·ε0 ≤ 3/4，K≈1/2+(t̄_λ²+t̄_g²)/4 可在线算，别用全括号上的
+% m1 去估 κ（那会让 κ 大到界失效）。
+
+\subsection{Result 3: a finite-SNR interval for the threshold}
+\label{subsec:tauinterval}
+
+The closed form and its high-SNR justification are asymptotic.  This
+proposition brackets the exact threshold at \emph{any} SNR by pushing the
+two-sided envelope (A5) and the capacity cap of Lemma~\ref{lem:gmicap} through
+$\Phi$, and it quantifies how the bracket widens as the crossing moves down the
+SNR axis.
+
+Define the pointwise envelopes, for $b\in\{\mathrm{fin},\mathrm{mod}\}$,
+\begin{equation}
+ \overline D^{\,b}(\gamma)=\min\big\{m,\;C_bQ(t)\big(1+\varepsilon_+(t)\big)\big\},
+ \qquad
+ \underline D^{\,b}(\gamma)=\max\big\{0,\;m-\log_2(1+\gamma),\;
+ C_bQ(t)\big(1-\varepsilon_-(t)\big)\big\},
+ \label{eq:bnd-env}
+\end{equation}
+and the two crossing functions
+\begin{equation}
+ \Phi^{+}(u)=\sum_{k,i}\overline D^{\,\mathrm{fin}}(\gamma_{k,i})
+ -d\sum_k\underline D^{\,\mathrm{mod}}(\gamma^{\mathrm{mod}}_k),
+ \qquad
+ \Phi^{-}(u)=\sum_{k,i}\underline D^{\,\mathrm{fin}}(\gamma_{k,i})
+ -d\sum_k\overline D^{\,\mathrm{mod}}(\gamma^{\mathrm{mod}}_k).
+ \label{eq:bnd-phipm}
+\end{equation}
+
+\begin{proposition}[Finite-SNR threshold interval]
+\label{prop:tauinterval}
+\emph{Assume (A1), (A3)--(A5) and let
+$\mathcal U=[u_a,u_b]\ni u^\ast$ with $\Phi'\ge c>0$ on $\mathcal U$.}
+
+\emph{(a) \textbf{Sandwich, valid on the whole positive axis.}  For every
+$u>0$,}
+\begin{equation}
+ \Phi^{-}(u)\;\le\;\Phi(u)\;\le\;\Phi^{+}(u),
+ \qquad
+ E(u):=\Phi^{+}(u)-\Phi^{-}(u)
+ =\sum_{k,i}\big(\overline D^{\,\mathrm{fin}}-\underline D^{\,\mathrm{fin}}\big)
+ +d\sum_k\big(\overline D^{\,\mathrm{mod}}-\underline D^{\,\mathrm{mod}}\big)
+ \ge0 .
+ \label{eq:bnd-sandwich}
+\end{equation}
+\emph{No asymptotic restriction is involved: \eqref{eq:bnd-env} is built from
+\eqref{eq:bnd-dlow}, which holds for all $\gamma>0$
+(Lemma~\ref{lem:gmicap}), and from the cap $D\le m$, so $\Phi^{\pm}$ are finite
+and continuous on $(0,\infty)$.}
+
+\emph{(b) \textbf{Bracketing of the root.}  If
+$\Phi^{+}(u_a)<0<\Phi^{-}(u_b)$, then $\Phi^{+}$ has a root in $[u_a,u^\ast]$
+and $\Phi^{-}$ has a root in $[u^\ast,u_b]$; taking
+$u^{-}=\min\{u\in\mathcal U\colon\Phi^{+}(u)=0\}$ and
+$u^{+}=\max\{u\in\mathcal U\colon\Phi^{-}(u)=0\}$,}
+\begin{equation}
+ u^{-}\;\le\;u^\ast\;\le\;u^{+},
+ \qquad
+ \tau^{-}\le\tau\le\tau^{+},
+ \qquad
+ \tau^{\pm}=10\log_{10}\frac{4T(M-1)u^{\pm}}{6}.
+ \label{eq:bnd-interval}
+\end{equation}
+\emph{Neither $\Phi^{+}$ nor $\Phi^{-}$ is required to be monotone.}
+
+\emph{(c) \textbf{Explicit width.}  With $\overline E=\sup_{\mathcal U}E$,}
+\begin{equation}
+ u^{+}-u^{-}\;\le\;\frac{2\overline E}{c},
+ \qquad
+ \tau^{+}-\tau^{-}\;\le\;\frac{10}{\ln10}\,
+ \frac{2\overline E}{c\,u^{-}}\ \ \mathrm{[dB]} .
+ \label{eq:bnd-width-db}
+\end{equation}
+\emph{In the regime where the asymptotic members of \eqref{eq:bnd-env} bind on
+both branches, writing
+$\bar\varepsilon=\sup_{u\in\mathcal U}\big(\varepsilon_+(t)+\varepsilon_-(t)\big)$
+over the arguments $t$ reached in $\mathcal U$ on either branch, one has
+$\overline E\le2A(u^\ast)\bar\varepsilon$ and, with $c\approx A\beta$ from
+Lemma~\ref{lem:phiprime}(c),}
+\begin{equation}
+ \boxed{\;
+ \tau^{+}-\tau^{-}\;\lesssim\;\frac{40}{\ln10}\,
+ \frac{\bar\varepsilon}{\nu}\;=\;17.37\,\frac{\bar\varepsilon}{\nu}
+ \ \ \mathrm{[dB]},\;}
+ \label{eq:bnd-width-sharp}
+\end{equation}
+\emph{and, inside the deployed bracket \eqref{eq:bnd-bracket} where
+$u^{-}\ge u^\ast_0/4$, the fully rigorous version
+$\tau^{+}-\tau^{-}\le(160/\ln10)(\bar\varepsilon/\nu)=69.5\,
+\bar\varepsilon/\nu$~dB.}
+
+\emph{(d) \textbf{Where the interval degenerates.}  Three distinct mechanisms,
+each explicit:}
+\begin{itemize}\setlength\itemsep{2pt}
+\item \emph{Flat spectrum.}  If $\beta=g_{\min}/\eta-\lambda_{\min}\le0$ then
+  (A4) fails, $c\approx A\beta$ is no longer positive and
+  \eqref{eq:bnd-width-sharp} blows up: the interval degenerates to the whole
+  scan range and the predictor must fall back to the geometric scan, exactly the
+  branch of Algorithm~1 line~4 that fires in $\FallbackCount$ of
+  $\FallbackTotal$ channels, all at $d=2$, where the two branches stay within
+  $\FlatGap$~bit/s/Hz over several dB.
+\item \emph{Low SNR.}  For $t<t_0$ the asymptotic members of
+  \eqref{eq:bnd-env} are not licensed and $\bar\varepsilon$ ceases to be
+  $O(t^{-2})$.  The Gaussian member of $\underline D$, which is strictly
+  positive exactly for $\gamma<2^m-1=M-1$, is what keeps the envelopes
+  non-trivial there, since it caps each gap at
+  $\overline D-\underline D\le\log_2(1+\gamma)$; the binding difficulty is the
+  \emph{denominator} of \eqref{eq:bnd-width-db}.  By the low-SNR expansion
+  $\Phi(u)=-\kappa_1(4u/\delta_M^2)\big[\sum_{k,i}\lambda_{k,i}-
+  d\sum_k g_k\big]+O(u^2)$ of the main text, $\Phi$ leaves zero with a
+  \emph{negative} slope, attains a minimum, and only then rises through
+  $u^\ast$; hence $c=\inf_{\mathcal U}\Phi'$ collapses to zero for any
+  $\mathcal U$ whose lower end $u_a$ reaches below that minimum, and
+  \eqref{eq:bnd-width-db} degenerates.  The interval is informative precisely
+  when $\mathcal U$ is contained in the increasing branch and the weakest
+  stream satisfies $t\ge t_0$, i.e.\ for $u\ge u_0=t_0^2/(2\lambda_{\min})$ by
+  \eqref{eq:bnd-t}.
+\item \emph{Envelope slack.}  $\bar\varepsilon$ is not small at the crossing:
+  [N2] measures $D/Q$ to be $8$--$27\%$ below $C_{\mathrm{fin}}$ at
+  $t\in[1.5,4]$, so $\bar\varepsilon$ is of order $10^{-1}$ there and
+  \eqref{eq:bnd-width-sharp} is of order $17.37\,\bar\varepsilon/\nu$~dB,
+  whose value for the reference configuration is \texttt{TBD}
+  (recipe~6 below).  This is the rigorous counterpart of the empirical statement that the closed form is a
+  \emph{scaling law} accurate to $\CfMaeA$--$\CfMaeB$~dB while the exact root
+  is accurate to $\BrentMaeWorst$~dB: an asymptotic bracket cannot do better
+  than $O(t^{-2})$, and the exact tabulated root is what buys the last two
+  orders.
+\end{itemize}
+\end{proposition}
+\begin{proof}
+(a) Termwise, $\underline D^{\,b}\le D^b\le\overline D^{\,b}$: the right
+inequality is (A5)'s upper member together with $D\le m$ from
+Lemma~\ref{lem:gmicap}; the left is the maximum of three valid lower bounds,
+$D\ge0$ and $D\ge m-\log_2(1+\gamma)$ from \eqref{eq:bnd-dlow} and the
+nearest-neighbour bound from (A5).  Substituting an upper bound for the
+positive part of $\Phi$ and a lower bound for the subtracted part gives
+$\Phi\le\Phi^{+}$, and vice versa $\Phi\ge\Phi^{-}$; subtracting gives $E\ge0$.
+
+(b) $\Phi^{+}(u^\ast)\ge\Phi(u^\ast)=0$ and $\Phi^{+}(u_a)<0$, so by
+continuity $\Phi^{+}$ has a root in $[u_a,u^\ast]$ and the smallest such root
+satisfies $u^{-}\le u^\ast$.  Symmetrically $\Phi^{-}(u^\ast)\le0<
+\Phi^{-}(u_b)$ places a root in $[u^\ast,u_b]$ and the largest one satisfies
+$u^{+}\ge u^\ast$.  Monotonicity of $\Phi^{\pm}$ is used nowhere; only
+continuity and the endpoint signs.
+
+(c) Because $\Phi^{+}(u^{-})=\Phi^{-}(u^{+})=0$ and $\Phi^{-}\le\Phi\le
+\Phi^{+}$,
+$\Phi(u^{-})\le\Phi^{+}(u^{-})=0$ and
+$\Phi(u^{-})\ge\Phi^{-}(u^{-})=\Phi^{-}(u^{-})-\Phi^{+}(u^{-})=-E(u^{-})
+\ge-\overline E$, so $|\Phi(u^{-})|\le\overline E$; symmetrically
+$0=\Phi^{-}(u^{+})\le\Phi(u^{+})\le\Phi^{+}(u^{+})
+=\Phi^{+}(u^{+})-\Phi^{-}(u^{+})=E(u^{+})\le\overline E$.
+Since $\Phi(u^\ast)=0$ and $\Phi'\ge c$ on $\mathcal U$, the mean value
+theorem gives $c\,|u^{-}-u^\ast|\le|\Phi(u^{-})|\le\overline E$ and
+$c\,|u^{+}-u^\ast|\le\overline E$; adding, $u^{+}-u^{-}\le2\overline E/c$.
+The dB form is $\tau^{+}-\tau^{-}=(10/\ln10)\log(u^{+}/u^{-})\le
+(10/\ln10)(u^{+}-u^{-})/u^{-}$.  For \eqref{eq:bnd-width-sharp}, in the
+asymptotic regime each envelope gap is
+$\overline D-\underline D\le D\big[(1+\varepsilon_+)-(1-\varepsilon_-)\big]
+=D\big(\varepsilon_++\varepsilon_-\big)\le D\,\bar\varepsilon$ (the caps
+$\min\{m,\cdot\}$ and $\max\{0,\cdot\}$ can only shrink it), so
+$\overline E\le\bar\varepsilon\big[\sum\Dfin+d\sum\Dmod\big]=\bar\varepsilon
+S(u)$ and $S(u^\ast)=2A(u^\ast)$; inserting $c\approx A\beta$ and
+$u^{-}\approx u^\ast\approx u^\ast_0=\nu/\beta$ gives
+$(10/\ln10)\cdot2\cdot2A\bar\varepsilon/(A\beta u^\ast_0)=(40/\ln10)
+(\bar\varepsilon/\nu)$.  Replacing $u^{-}$ by its bracket floor
+$u^\ast_0/4$ multiplies the bound by four.
+
+(d) The first item is $\beta\le0$ in \eqref{eq:bnd-width-sharp}.  The second
+is the sign of $\Phi'$ near the origin: the low-SNR expansion quoted there gives
+$\Phi'(0^+)=-\kappa_1(4/\delta_M^2)\big[\sum_{k,i}\lambda_{k,i}-d\sum_k g_k
+\big]<0$ by AM--GM, so $\Phi$ is decreasing before it is increasing and
+$\inf_{\mathcal U}\Phi'=0$ for any $\mathcal U$ reaching below the local
+minimum; on such a $\mathcal U$ the hypothesis $\Phi'\ge c>0$ of (A3) simply
+fails and \eqref{eq:bnd-width-db} has no content.  The third is [N2] read as a
+value of $\bar\varepsilon$.
+\end{proof}
+
+\begin{corollary}[Rate-space form using the repository's
+\texttt{gaussian\_ub}]
+\label{cor:gubform}
+\emph{On the parallel branch, the lower envelope of
+Lemma~\ref{lem:gmicap} can be replaced by a quantity the repository already
+writes to CSV, giving the alternative lower crossing function}
+\begin{equation}
+ \Phi^{-}_{\mathrm G}(u)=\Big[Tm-\texttt{gaussian\_ub}(\rho)\Big]
+ -d\sum_k\overline D^{\,\mathrm{mod}}(\gamma^{\mathrm{mod}}_k)
+ \;\le\;\Phi(u),
+ \label{eq:bnd-phig}
+\end{equation}
+\emph{valid for every $u>0$, where
+$\texttt{gaussian\_ub}(\rho)=\sum_k\sum_i\log_2(1+\rho|r_{k,ii}|^2)$ is
+evaluated on the parallel chain.  Consequently
+$\tau\le\tau^{+}_{\mathrm G}=10\log_{10}\big(4T(M-1)u^{+}_{\mathrm G}/6\big)$
+with $u^{+}_{\mathrm G}$ the largest root of $\Phi^{-}_{\mathrm G}$ in
+$\mathcal U$, and the same width bound \eqref{eq:bnd-width-db} applies with
+$\overline E$ replaced by $\sup_{\mathcal U}(\Phi^{+}-\Phi^{-}_{\mathrm G})$.}
+\end{corollary}
+\begin{proof}
+$\sum_{k,i}\underline D^{\,\mathrm{fin}}\ge\sum_{k,i}\big(m-
+\log_2(1+\gamma_{k,i})\big)=Tm-\texttt{gaussian\_ub}$ by
+\eqref{eq:bnd-gub}, with $\gamma_{k,i}=\rho|r_{k,ii}|^2$ up to the power factor
+$c_P$ discussed under Lemma~\ref{lem:gmicap}; substituting this smaller lower
+bound into $\Phi^{-}$ keeps $\Phi^{-}_{\mathrm G}\le\Phi$, and part~(b) of
+Proposition~\ref{prop:tauinterval} applies verbatim to any function below
+$\Phi$.
+\end{proof}
+
+\emph{Empirical consistency.}  Over the archived sweeps that carry the
+\texttt{gaussian\_ub} column [C4], the three rate columns \texttt{svd},
+\texttt{gmd} and \texttt{ucd} never exceed it: $169$ SNR rows in $13$ files,
+zero violations.  This does not prove Lemma~\ref{lem:gmicap}, whose proof is
+the entropy argument above, but it does confirm that the bound is oriented
+correctly in the deployed chains and that the power factor $c_P$ of
+Lemma~\ref{lem:gmicap} is not large enough to break it.
+
+\emph{How the three results compose.}  The total error of the deployed predictor
+is the sum of three separately bounded pieces,
+\begin{equation}
+ |\widehat\tau_n-\tau|
+ \;\le\;\underbrace{\frac{20}{\ln10}\,\frac{|u_n-\widehat u|}{\widehat u}}_
+ {\text{Proposition~\ref{prop:newton}(e): iteration}}
+ +\underbrace{\frac{20}{\ln10}\,\frac{\varepsilon_{\log}}{\nu}}_
+ {\text{Lemma~\ref{lem:tabinterp}(d): table}}
+ \qquad\mathrm{[dB]},
+ \label{eq:bnd-total}
+\end{equation}
+provided $|u_n-\widehat u|\le\widehat u/2$.  These are the two
+\emph{representation} errors; the model error --- the distance between the
+scalar deficit model and the implemented receiver --- is a third, separately
+bounded term governed by Corollary~2 of the main text, measured at
+$\ERcMain$~dB, and it dominates both terms here by orders of magnitude.  Proposition~\ref{prop:tauinterval} bounds
+something different and complementary: not the error of the computed root, but
+the range in which the \emph{exact} root must lie once only asymptotic
+information about $D$ is admitted.  The first two terms of
+\eqref{eq:bnd-total} are what the predictor achieves
+($\BrentMaeMain$--$\BrentMaeWorst$~dB measured, of which the table term is
+\texttt{TBD} and the iteration term sits at the $10^{-10}$ relative level of
+Corollary~\ref{cor:newtonwidth}(a)); Proposition~\ref{prop:tauinterval} is what
+an asymptotic-only analysis can ever achieve
+($O(\bar\varepsilon/\nu)$~dB with $\bar\varepsilon$ of order $10^{-1}$ at the
+measured crossing).  The gap between them is the quantitative justification for tabulating
+the exact deficit at a cost of $\TableBuildS$~s per modulation order and
+$\NewtonLookups$ table lookups per channel, within a total of $\AnalyticFlops$
+floating-point operations and $\FastMs$~ms per channel.
+
+% 中文直觉：Φ⁺ 用 D 的上界减去 D 的下界，Φ⁻ 反过来；Φ⁻≤Φ≤Φ⁺ 在全 SNR 轴成立
+% （因为 m−log2(1+γ) 这个下界是全域的），但"有信息"只在 t≥t0 且 β>0 时。
+% 宽度 = 17.37·ε̄/ν dB —— 与查表误差同一个灵敏度系数 8.686/ν，只是系数翻倍
+% （两侧各贡献一次）。t∈[1.5,4] 处 ε̄~0.1-0.27，所以渐近区间只能到 ~1 dB 量级，
+% 这正好解释了闭式解为什么是 scaling law 而不是 predictor。
+
+\subsection{Verification recipes for every \texttt{TBD} in this section}
+\label{subsec:recipes}
+
+Each placeholder above is computable from artefacts the repository already
+builds; none requires a new simulation or a fitted constant.
+
+\begin{enumerate}\setlength\itemsep{3pt}
+\item \emph{$B_{\mathrm{op}}$ in (A2).}  Build the exact deficit on a fine
+  geometric grid over $\Gamma_{\mathrm{op}}=[3,400]$ with the quadrature of
+  \texttt{deficit\_model.deficit}, take second differences of $\log D$ against
+  $\log\gamma$, and report the maximum absolute value per modulation order and
+  branch; compare with the derived $\delta_M^2\gamma_{\mathrm{hi}}/4$.  The
+  grid-independent alternative is the closed expression
+  $B(\gamma)=-(t/4)\big(tR'(t)+R(t)\big)$ of \eqref{eq:bnd-logcurv} evaluated
+  with a library Mills ratio.
+\item \emph{$\varepsilon_{\log}$ and $\varepsilon^\ast$ in
+  Lemma~\ref{lem:tabinterp}.}  $\varepsilon_{\log}=(\Delta^2/8)B_{\mathrm{op}}$
+  with $\Delta=\Lambda/(N-1)$, $\Lambda=\log(\gamma_{\max}/\gamma_{\min})$,
+  $\gamma_{\min}=10^{-4}$, $\gamma_{\max}=2800/\delta_M^2$, $N=1600$ [C1]; then
+  $\varepsilon^\ast=0.11513\,\nu\,\varepsilon_{\mathrm{dB}}$ from
+  \eqref{eq:bnd-ngrid}.  Cross-check against the direct measurement of [N1]
+  ($1.1\times10^{-6}$, $7.3\times10^{-6}$, $7.6\times10^{-5}$ relative at
+  $\gamma=0.5,50,500$): the bound must exceed the measurement at
+  $\gamma=50$ and $\gamma=500$ and may be loose by a small factor.
+\item \emph{$\nu$ and $\beta$ per channel.}  Both are already computed by the
+  predictor's \texttt{prepare} step (\texttt{beta} and \texttt{u0} in [C2]);
+  $\nu=\beta u^\ast_0$, so logging \texttt{beta*u0} per channel gives the
+  sensitivity coefficient $8.686/\nu$ of \eqref{eq:bnd-sens} for free.
+\item \emph{$K=\kappa u^\ast_0$ and $q=K\varepsilon_0$ in
+  Corollary~\ref{cor:newtonwidth}.}  $K$ from \eqref{eq:bnd-kappa} using the
+  weighted means \eqref{eq:bnd-means} evaluated once at $u^\ast_0$;
+  $\varepsilon_0$ from $|10\log_{10}(u^\ast_0/\widehat u)|$ with $\widehat u$
+  the converged root, i.e.\ the per-channel version of the
+  $\CfMaeA$--$\CfMaeB$~dB aggregate.  Report the fraction of channels with
+  $q\le3/4$ next to \FastVsBrent~dB; that fraction is exactly the validity set % NOTE: "n/a" until regenerated
+  of the ``three orders of magnitude in five steps'' claim.
+\item \emph{$\Gamma$ and $\delta_\mu$ in Corollary~\ref{cor:certificate}.}
+  $\Gamma$ is the ratio \eqref{eq:bnd-gamma} of the two bracket sums the
+  derivative evaluation already forms; $\delta_\mu$ is measured by comparing
+  the interpolated slope table against a central difference of the exact
+  quadrature on the same grid.  The condition
+  $\Gamma(\delta_\mu+2\varepsilon_{\log})<1$ should be logged, since it is what
+  licenses the certificate.
+\item \emph{$\bar\varepsilon$, $t_0$ and $u_0$ in
+  Proposition~\ref{prop:tauinterval}.}  $t_0$ and
+  $\varepsilon_\pm$ come from the ratio $D/(C_bQ(t))$ of the exact quadrature
+  to the analytic tail: $\varepsilon_-(t)=\max(0,1-D/(C_bQ))$ and
+  $\varepsilon_+(t)=\max(0,D/(C_bQ)-1)$, tabulated once per modulation order;
+  $t_0$ is the smallest $t$ at which both are below the tolerance the interval
+  is meant to certify, and $u_0$ follows from
+  $t^2=2u\lambda_{\min}$.  The measurement in [N2] is the value of
+  $\varepsilon_-$ on $t\in[1.5,4]$.
+\item \emph{$c_P$ under Lemma~\ref{lem:gmicap}.}  Read
+  \texttt{relative\_power\_error} from the chain diagnostics, or recompute
+  $c_P=T/\|\mathbf F_{\mathrm{RF}}\mathbf F_{\mathrm{BB}}\|_F^2$; if
+  $|c_P-1|$ is not negligible, replace $\lambda_{k,i}$ by
+  $c_P\lambda_{k,i}$ everywhere in \eqref{eq:bnd-phi} and note that
+  $\lambda_{\min}$, $g_{\min}$, $\beta$ and $\nu$ all scale accordingly, so
+  the closed form absorbs $c_P$ exactly.
+\end{enumerate}

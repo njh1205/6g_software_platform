@@ -31,7 +31,13 @@ def parse_args() -> argparse.Namespace:
         description="Soft-AO initialization ablation for K=8,d=3,64QAM.",
     )
     parser.add_argument("--out-dir", type=str, default="ai/results/letter_k8_d3_softao_ablation")
-    parser.add_argument("--model-dir", type=str, default="ai/results/letter_k8_d3_threshold_model")
+    parser.add_argument(
+        "--model-dir",
+        type=str,
+        required=True,
+        help="Directory holding the trained config_*_model.pt (not versioned); build it with "
+        "export_channel_pool -> generate_threshold_dataset_from_channel_pool -> train_threshold_per_config.",
+    )
     parser.add_argument(
         "--allow-legacy-checkpoint",
         action="store_true",
@@ -42,9 +48,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=20260706)
     parser.add_argument("--train-num-samples", type=int, default=32)
     parser.add_argument("--train-num-repeats", type=int, default=1)
-    parser.add_argument("--ao-outer-iterations", type=int, default=1)
-    parser.add_argument("--ao-digital-steps", type=int, default=10)
-    parser.add_argument("--ao-analog-steps", type=int, default=5)
+    # Defaults match the paper protocol (outer 15 / digital 3 / analog 1). Measured
+    # 2026-11-03, 8 channels x SNR{5,15,25}: mean soft-AO gain +8.15 bit/s/Hz vs +3.69
+    # with the former 1/10/5 budget; freeze_projector=True collapsed it to +0.57.
+    parser.add_argument("--ao-outer-iterations", type=int, default=15)
+    parser.add_argument("--ao-digital-steps", type=int, default=3)
+    parser.add_argument("--ao-analog-steps", type=int, default=1)
     parser.add_argument("--ao-digital-lr", type=float, default=0.03)
     parser.add_argument("--ao-analog-lr", type=float, default=0.01)
     parser.add_argument("--ao-initial-temperature", type=float, default=1.0)

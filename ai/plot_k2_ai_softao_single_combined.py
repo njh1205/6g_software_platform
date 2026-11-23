@@ -44,12 +44,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--dataset",
         type=str,
-        default="classical/results/channel_pool_248_mainline_v2_threshold/pool248_mainline_v2_thr_dataset.npz",
+        required=True,
+        help="Legacy K=2 plotting entry: archived threshold dataset .npz (no default remains).",
     )
     parser.add_argument(
         "--model-dir",
         type=str,
-        default="ai/results/per_config_pool248_mainline_v2",
+        required=True,
+        help="Legacy K=2 plotting entry: archived per-config model dir matching --dataset.",
     )
     parser.add_argument(
         "--allow-legacy-checkpoint",

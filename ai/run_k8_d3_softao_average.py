@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -81,9 +82,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reuse-pilot-noise-across-snr", action="store_true")
     parser.add_argument("--covariance-num-samples", type=int, default=2048)
     parser.add_argument("--covariance-diagonal-loading", type=float, default=1e-6)
-    parser.add_argument("--ao-outer-iterations", type=int, default=1)
-    parser.add_argument("--ao-digital-steps", type=int, default=10)
-    parser.add_argument("--ao-analog-steps", type=int, default=5)
+    # Defaults match the paper protocol (outer 15 / digital 3 / analog 1). Measured
+    # 2026-11-03, 8 channels x SNR{5,15,25}: mean soft-AO gain +8.15 bit/s/Hz vs +3.69
+    # with the former 1/10/5 budget; freeze_projector=True collapsed it to +0.57.
+    parser.add_argument("--ao-outer-iterations", type=int, default=15)
+    parser.add_argument("--ao-digital-steps", type=int, default=3)
+    parser.add_argument("--ao-analog-steps", type=int, default=1)
     parser.add_argument("--ao-digital-lr", type=float, default=0.03)
     parser.add_argument("--ao-analog-lr", type=float, default=0.01)
     parser.add_argument("--ao-initial-temperature", type=float, default=1.0)
@@ -105,6 +109,18 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=1,
         help="Checkpoint after this many newly completed channel/SNR evaluations.",
+    )
+    parser.add_argument(
+        "--channel-cache",
+        type=str,
+        default=None,
+        help="Replay pre-generated CDL-A channels from this .npz instead of calling Sionna.",
+    )
+    parser.add_argument(
+        "--save-channel-cache",
+        type=str,
+        default=None,
+        help="Write the channels used here to this .npz so Sionna-free machines can replay them.",
     )
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     return parser.parse_args()
@@ -759,11 +775,51 @@ def main() -> None:
             flush=True,
         )
 
-    true_channels_list = []
-    for channel_idx in range(int(args.num_channels)):
-        np.random.seed(int(args.seed) + channel_idx)
-        true_channels_list.append(env.generate_user_channels())
-        print(f"true channel {channel_idx + 1}/{args.num_channels} ready", flush=True)
+    channel_cache_path = Path(args.channel_cache) if args.channel_cache else None
+    if channel_cache_path is not None:
+        with np.load(channel_cache_path, allow_pickle=False) as blob:
+            for key, expected in (
+                ("num_users", env.num_users),
+                ("num_tx_antennas", env.num_tx_antennas),
+                ("num_rx_antennas", env.num_rx_antennas),
+                ("num_streams_per_user", int(args.num_streams_per_user)),
+                ("seed", int(args.seed)),
+            ):
+                if int(blob[key]) != int(expected):
+                    raise ValueError(
+                        f"channel cache {channel_cache_path.name}: {key}={int(blob[key])}, expected {int(expected)}"
+                    )
+            cached = np.asarray(blob["channels"])
+        if cached.shape[0] < int(args.num_channels):
+            raise ValueError(
+                f"channel cache holds {cached.shape[0]} channels, --num-channels asks {int(args.num_channels)}"
+            )
+        true_channels_list = [cached[i] for i in range(int(args.num_channels))]
+        print(f"replayed {len(true_channels_list)} channels from {channel_cache_path}", flush=True)
+    else:
+        true_channels_list = []
+        for channel_idx in range(int(args.num_channels)):
+            np.random.seed(int(args.seed) + channel_idx)
+            true_channels_list.append(env.generate_user_channels())
+            print(f"true channel {channel_idx + 1}/{args.num_channels} ready", flush=True)
+    if args.save_channel_cache:
+        cache_out = Path(args.save_channel_cache)
+        cache_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(
+            cache_out,
+            channels=np.stack([np.asarray(c, dtype=complex) for c in true_channels_list]),
+            num_users=env.num_users,
+            num_tx_antennas=env.num_tx_antennas,
+            num_rx_antennas=env.num_rx_antennas,
+            num_streams_per_user=int(args.num_streams_per_user),
+            seed=int(args.seed),
+            channel_type="cdl-a",
+        )
+        print(f"saved channel cache: {cache_out}", flush=True)
+    channel_source = "sionna-cdl-a-live"
+    if channel_cache_path is not None:
+        digest = hashlib.sha256(channel_cache_path.read_bytes()).hexdigest()
+        channel_source = f"cache:{channel_cache_path.name}:sha256={digest[:16]}"
 
     train_averages, eval_averages, sample_seed_metadata = build_disjoint_sample_averages(
         env=env,
@@ -920,7 +976,6 @@ def main() -> None:
                 initial_f_rf=f_rf,
                 initial_f_bb=ai_init_chain.f_bb,
                 labeling=EVAL_LABELING,
-                return_best_selection=True,
             )
             ao_receiver_mode = "parallel" if ai_init_strategy == "svd" else "thp"
             candidate_q_chains = build_qr_receiver_chains(
@@ -1085,6 +1140,7 @@ def main() -> None:
                 "num_channels": int(args.num_channels),
                 "seed": int(args.seed),
                 "mode": str(args.mode),
+                "channel_source": channel_source,
                 "snr_values_db": snr_values_db.tolist(),
                 "labeling": EVAL_LABELING,
                 "train_num_samples": int(args.train_num_samples),
